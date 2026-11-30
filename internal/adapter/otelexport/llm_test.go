@@ -170,7 +170,7 @@ func TestRecordCall(t *testing.T) {
 			assert.Equal(t, trace.SpanKindClient, s.SpanKind())
 			assert.Equal(t, tt.call.Start, s.StartTime())
 			assert.Equal(t, tt.call.End, s.EndTime())
-			assert.False(t, s.Parent().IsValid(), "each call is a root span until turn correlation lands")
+			assert.False(t, s.Parent().IsValid(), "an uncorrelated call is a root span")
 			assert.Equal(t, tt.wantStatus, s.Status().Code)
 			assert.Len(t, s.Events(), tt.wantEvents)
 

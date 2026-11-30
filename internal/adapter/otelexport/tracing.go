@@ -94,6 +94,12 @@ func (t *Tracing) Tracer(service string) trace.Tracer {
 	if !ok {
 		p = sdktrace.NewTracerProvider(
 			sdktrace.WithSpanProcessor(t.newProcessor(sharedExporter{t.exporter})),
+			sdktrace.WithIDGenerator(refIDs{}),
+			// Turn trees are assembled from spans exported independently
+			// under synthetic sampled parents. A head sampler (e.g. from
+			// OTEL_TRACES_SAMPLER) would drop roots and keep children, so
+			// sampling is pinned on; sample in the collector instead.
+			sdktrace.WithSampler(sdktrace.AlwaysSample()),
 			sdktrace.WithResource(resource.NewWithAttributes(_schemaURL,
 				semconv.ServiceName(service),
 				semconv.TelemetryDistroName(buildinfo.Name),

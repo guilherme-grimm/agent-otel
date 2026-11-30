@@ -27,12 +27,13 @@ func NewToolRecorder(tracing *Tracing) *ToolRecorder {
 
 // RecordTool implements tool.Recorder.
 func (r *ToolRecorder) RecordTool(ctx context.Context, c tool.Call) {
-	_, span := r.tracing.Tracer(c.Harness).Start(ctx, toolSpanName(c),
-		trace.WithNewRoot(),
+	ctx, opts := startOptions(ctx, c.Ref)
+	opts = append(opts,
 		trace.WithSpanKind(trace.SpanKindInternal),
 		trace.WithTimestamp(c.Start),
 		trace.WithAttributes(toolAttributes(c)...),
 	)
+	_, span := r.tracing.Tracer(c.Harness).Start(ctx, toolSpanName(c), opts...)
 	if c.Outcome == tool.OutcomeError {
 		span.SetStatus(codes.Error, _toolErrorType)
 	}
@@ -51,6 +52,7 @@ func toolAttributes(c tool.Call) []attribute.KeyValue {
 		semconv.GenAIOperationNameExecuteTool,
 		semconv.GenAIToolCallID(c.ID),
 		attrHarnessName.String(c.Harness),
+		attrToolOutcome.String(string(c.Outcome)),
 	}
 	optional := []struct {
 		ok bool

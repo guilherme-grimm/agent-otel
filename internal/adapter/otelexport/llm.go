@@ -28,12 +28,13 @@ func NewCallRecorder(tracing *Tracing) *CallRecorder {
 
 // RecordCall implements llm.Recorder.
 func (r *CallRecorder) RecordCall(ctx context.Context, c llm.Call) {
-	_, span := r.tracing.Tracer(c.Harness).Start(ctx, spanName(c),
-		trace.WithNewRoot(),
+	ctx, opts := startOptions(ctx, c.Ref)
+	opts = append(opts,
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithTimestamp(c.Start),
 		trace.WithAttributes(callAttributes(c)...),
 	)
+	_, span := r.tracing.Tracer(c.Harness).Start(ctx, spanName(c), opts...)
 	if !c.FirstChunk.IsZero() {
 		span.AddEvent(_firstChunkEvent, trace.WithTimestamp(c.FirstChunk))
 	}

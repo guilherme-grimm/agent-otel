@@ -19,4 +19,7 @@ const (
 	attrToolUseIDs     = attribute.Key("agent.tool_use.ids")
 	attrToolUseNames   = attribute.Key("agent.tool_use.names")
 	attrTurnID         = attribute.Key("agent.turn.id")
+	attrRunKind        = attribute.Key("agent.run.kind")
+	attrRunInterrupted = attribute.Key("agent.run.interrupted")
+	attrToolOutcome    = attribute.Key("agent.tool.outcome")
 )

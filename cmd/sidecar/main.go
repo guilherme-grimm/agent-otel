@@ -23,7 +23,7 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/domain/anthropic"
 	"github.com/guilherme-grimm/agent-otel/internal/domain/claudehooks"
 	"github.com/guilherme-grimm/agent-otel/internal/domain/harness"
-	"github.com/guilherme-grimm/agent-otel/internal/domain/toolcall"
+	"github.com/guilherme-grimm/agent-otel/internal/domain/turns"
 	"github.com/guilherme-grimm/agent-otel/internal/dto/event"
 	"github.com/guilherme-grimm/agent-otel/internal/dto/exchange"
 	"github.com/guilherme-grimm/agent-otel/internal/handler/hookapi"
@@ -136,19 +136,25 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 		return err
 	}
 	tracing := otelexport.NewTracing(spanExp)
+	// One correlator joins both ingestion paths into turn traces.
+	corr := turns.New(
+		otelexport.NewCallRecorder(tracing),
+		otelexport.NewToolRecorder(tracing),
+		otelexport.NewRunRecorder(tracing),
+	)
 
 	// Observers outlive the signal so queued exchanges drain on shutdown;
 	// Close bounds that with the shutdown timeout.
 	px, err := newProxy(context.WithoutCancel(ctx), cfg, logger, exchange.Fanout(
 		logobserver.New(logger),
-		anthropic.NewObserver(otelexport.NewCallRecorder(tracing)),
+		anthropic.NewObserver(corr),
 	))
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           routes(cfg, px, tracing, logger),
+		Handler:           routes(cfg, px, corr, logger),
 		ReadHeaderTimeout: _readHeaderTimeout,
 	}
 	errc := make(chan error, 1)
@@ -170,13 +176,12 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 
 // routes assembles the HTTP surface: health, hook receiver and proxy, each
 // only when its feature is enabled.
-func routes(cfg config.Config, px *proxy.Handler, tracing *otelexport.Tracing, logger *slog.Logger) http.Handler {
+func routes(cfg config.Config, px *proxy.Handler, sink event.Sink, logger *slog.Logger) http.Handler {
 	mux := httpapi.NewMux()
 	if cfg.Features.Hooks {
-		tracker := toolcall.NewTracker(otelexport.NewToolRecorder(tracing))
 		mux.Handle(hookapi.Pattern, hookapi.New(map[string]event.Normalizer{
 			harness.ClaudeCode: claudehooks.Normalizer{},
-		}, tracker, logger))
+		}, sink, logger))
 	}
 	if px == nil {
 		return mux
