@@ -10,8 +10,11 @@ func Validate(e Event) error {
 		if e.ToolUseID == "" {
 			return fmt.Errorf("%s: %w", e.Kind, ErrMissingToolUse)
 		}
-	case KindSessionStart, KindSessionEnd, KindTurnStart, KindTurnEnd,
-		KindLLMRequest, KindLLMResponse, KindSubagentStart, KindSubagentEnd:
+	case KindSubagentStart, KindSubagentEnd:
+		if e.AgentID == "" {
+			return fmt.Errorf("%s: %w", e.Kind, ErrMissingAgent)
+		}
+	case KindSessionStart, KindSessionEnd, KindTurnStart, KindTurnEnd:
 	default:
 		return fmt.Errorf("%q: %w", e.Kind, ErrUnknownKind)
 	}

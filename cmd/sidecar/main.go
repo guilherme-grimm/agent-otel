@@ -11,15 +11,22 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/guilherme-grimm/agent-otel/internal/adapter/hookclient"
 	"github.com/guilherme-grimm/agent-otel/internal/adapter/logobserver"
 	"github.com/guilherme-grimm/agent-otel/internal/adapter/otelexport"
 	"github.com/guilherme-grimm/agent-otel/internal/buildinfo"
 	"github.com/guilherme-grimm/agent-otel/internal/config"
 	"github.com/guilherme-grimm/agent-otel/internal/domain/anthropic"
+	"github.com/guilherme-grimm/agent-otel/internal/domain/claudehooks"
+	"github.com/guilherme-grimm/agent-otel/internal/domain/harness"
+	"github.com/guilherme-grimm/agent-otel/internal/domain/toolcall"
+	"github.com/guilherme-grimm/agent-otel/internal/dto/event"
 	"github.com/guilherme-grimm/agent-otel/internal/dto/exchange"
+	"github.com/guilherme-grimm/agent-otel/internal/handler/hookapi"
 	"github.com/guilherme-grimm/agent-otel/internal/handler/httpapi"
 	"github.com/guilherme-grimm/agent-otel/internal/handler/proxy"
 )
@@ -32,10 +39,10 @@ const (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.LookupEnv, os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.LookupEnv, os.Stdin, os.Stdout, os.Stderr))
 }
 
-func run(args []string, lookup config.LookupFunc, stdout, stderr io.Writer) int {
+func run(args []string, lookup config.LookupFunc, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		usage(stderr)
 		return 2
@@ -45,6 +52,9 @@ func run(args []string, lookup config.LookupFunc, stdout, stderr io.Writer) int 
 	case "version":
 		fmt.Fprintf(stdout, "%s %s (commit %s, built %s)\n",
 			buildinfo.Name, buildinfo.Version, buildinfo.Commit, buildinfo.Date)
+		return 0
+	case "hook":
+		runHook(args[1:], lookup, stdin)
 		return 0
 	case "serve":
 		if err := serve(lookup, stderr); err != nil {
@@ -59,7 +69,55 @@ func run(args []string, lookup config.LookupFunc, stdout, stderr io.Writer) int 
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintf(w, "usage: %s <serve|version>\n", buildinfo.Name)
+	fmt.Fprintf(w, "usage: %s <serve|hook [harness]|version>\n", buildinfo.Name)
+}
+
+// runHook forwards one hook payload from stdin to the sidecar. It runs on
+// the agent's hot path for every hook event, so it never prints (some
+// harnesses feed hook stdout back to the model) and never fails: telemetry
+// is best effort, the agent is not.
+func runHook(args []string, lookup config.LookupFunc, stdin io.Reader) {
+	cfg, err := config.Load(lookup)
+	if err != nil {
+		cfg = config.Default()
+	}
+	name := harness.ClaudeCode
+	if len(args) > 0 {
+		name = args[0]
+	}
+	if !harness.ValidName(name) {
+		return
+	}
+	// One deadline covers reading stdin too: a harness that never closes
+	// it must not stall the agent.
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.HookTimeout)
+	defer cancel()
+	payload, err := readAll(ctx, io.LimitReader(stdin, hookapi.MaxBody))
+	if err != nil {
+		return
+	}
+	url := strings.TrimSuffix(cfg.HookEndpoint, "/") + "/hooks/" + name
+	_ = hookclient.Send(ctx, hookclient.NewHTTPClient(), url, payload, cfg.HookTimeout)
+}
+
+// readAll reads r to EOF or until ctx ends. On timeout the reading
+// goroutine is abandoned; the hook process exits right after.
+func readAll(ctx context.Context, r io.Reader) ([]byte, error) {
+	type result struct {
+		b   []byte
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		b, err := io.ReadAll(r)
+		done <- result{b: b, err: err}
+	}()
+	select {
+	case res := <-done:
+		return res.b, res.err
+	case <-ctx.Done():
+		return nil, fmt.Errorf("read hook payload: %w", ctx.Err())
+	}
 }
 
 func serve(lookup config.LookupFunc, stderr io.Writer) error {
@@ -88,14 +146,9 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var root http.Handler = httpapi.NewMux()
-	if px != nil {
-		root = httpapi.Prefixed(_anthropicPrefix, px, root)
-	}
-
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           root,
+		Handler:           routes(cfg, px, tracing, logger),
 		ReadHeaderTimeout: _readHeaderTimeout,
 	}
 	errc := make(chan error, 1)
@@ -113,6 +166,22 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	}
 	logger.Info("stopped")
 	return nil
+}
+
+// routes assembles the HTTP surface: health, hook receiver and proxy, each
+// only when its feature is enabled.
+func routes(cfg config.Config, px *proxy.Handler, tracing *otelexport.Tracing, logger *slog.Logger) http.Handler {
+	mux := httpapi.NewMux()
+	if cfg.Features.Hooks {
+		tracker := toolcall.NewTracker(otelexport.NewToolRecorder(tracing))
+		mux.Handle(hookapi.Pattern, hookapi.New(map[string]event.Normalizer{
+			harness.ClaudeCode: claudehooks.Normalizer{},
+		}, tracker, logger))
+	}
+	if px == nil {
+		return mux
+	}
+	return httpapi.Prefixed(_anthropicPrefix, px, mux)
 }
 
 // shutdown stops traffic, drains the proxy's observers, then flushes

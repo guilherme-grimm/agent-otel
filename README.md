@@ -26,6 +26,12 @@ curl localhost:4820/healthz
 ANTHROPIC_BASE_URL=http://127.0.0.1:4820/anthropic claude
 ```
 
+Tool spans come from harness hooks. Until `agent-otel setup claude-code`
+lands (#9), add `agent-otel hook` as a command hook for `PreToolUse`,
+`PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `Stop`,
+`SubagentStart` and `SubagentStop` in Claude Code's settings. The hook client never prints and
+always exits 0 within `AGENT_OTEL_HOOK_TIMEOUT`.
+
 ## Configuration
 
 Read once at startup from the environment; changing anything means a restart.
@@ -35,6 +41,8 @@ Read once at startup from the environment; changing anything means a restart.
 | `AGENT_OTEL_LISTEN_ADDR` | `127.0.0.1:4820` | sidecar HTTP address |
 | `AGENT_OTEL_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP destination |
 | `AGENT_OTEL_ANTHROPIC_UPSTREAM` | `https://api.anthropic.com` | where `/anthropic/*` is forwarded |
+| `AGENT_OTEL_HOOK_ENDPOINT` | `http://127.0.0.1:4820` | where `agent-otel hook` posts (client side) |
+| `AGENT_OTEL_HOOK_TIMEOUT` | `100ms` | hook client budget per event (client side) |
 | `AGENT_OTEL_LOG_LEVEL` | `info` | `debug` logs a summary of every proxied exchange |
 | `AGENT_OTEL_FEATURE_PROXY` | `true` | LLM API proxy ingestor |
 | `AGENT_OTEL_FEATURE_HOOKS` | `true` | harness hook ingestor |
@@ -52,6 +60,11 @@ token usage incl. cache and reasoning tokens, time to first chunk,
 `session.id`, and `gen_ai.agent.id` for subagents. Each harness is its own
 `service.name` (e.g. `claude-code`). Prompt and completion content is never
 exported.
+
+Each tool call becomes an `execute_tool {tool}` span (`gen_ai.tool.name`,
+`gen_ai.tool.call.id`, `gen_ai.agent.id`/`gen_ai.agent.name` for subagents,
+`agent.turn.id`). Its duration is the harness-measured one: hook receipt
+times include ~100ms of hook process overhead per call.
 
 ## Development
 

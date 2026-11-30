@@ -17,14 +17,9 @@ func TestValidate(t *testing.T) {
 		in      event.Event
 		wantErr error
 	}{
-		{
-			name: "valid turn",
-			in:   event.Event{Kind: event.KindTurnStart, SessionID: "s1"},
-		},
-		{
-			name: "valid tool",
-			in:   event.Event{Kind: event.KindToolStart, SessionID: "s1", ToolUseID: "t1"},
-		},
+		{name: "valid turn", in: event.Event{Kind: event.KindTurnStart, SessionID: "s1"}},
+		{name: "valid tool", in: event.Event{Kind: event.KindToolStart, SessionID: "s1", ToolUseID: "t1"}},
+		{name: "valid subagent", in: event.Event{Kind: event.KindSubagentEnd, SessionID: "s1", AgentID: "a1"}},
 		{
 			name:    "unknown kind",
 			in:      event.Event{Kind: "nope", SessionID: "s1"},
@@ -34,6 +29,11 @@ func TestValidate(t *testing.T) {
 			name:    "tool without tool use id",
 			in:      event.Event{Kind: event.KindToolEnd, SessionID: "s1"},
 			wantErr: event.ErrMissingToolUse,
+		},
+		{
+			name:    "subagent without agent id",
+			in:      event.Event{Kind: event.KindSubagentStart, SessionID: "s1"},
+			wantErr: event.ErrMissingAgent,
 		},
 		{
 			name:    "missing session",

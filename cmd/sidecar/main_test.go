@@ -10,6 +10,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -45,7 +47,7 @@ func TestRun(t *testing.T) {
 
 			var stdout, stderr bytes.Buffer
 
-			code := run(tt.args, noEnv, &stdout, &stderr)
+			code := run(tt.args, noEnv, strings.NewReader(""), &stdout, &stderr)
 
 			assert.Equal(t, tt.wantCode, code)
 			assert.Contains(t, stdout.String(), tt.wantStdout)
@@ -134,4 +136,85 @@ func TestShutdownFlushesTelemetryEvenWhenStreamsOutlastTheBudget(t *testing.T) {
 			assert.Equal(t, 1, exp.count(), "the batched span must be flushed in every case")
 		})
 	}
+}
+
+func TestHookSubcommand(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		args        []string
+		sidecarUp   bool
+		wantPath    string
+		wantPayload string
+	}{
+		{name: "forwards to claude-code by default", args: []string{"hook"}, sidecarUp: true, wantPath: "/hooks/claude-code", wantPayload: `{"hook_event_name":"Stop"}`},
+		{name: "explicit harness", args: []string{"hook", "codex"}, sidecarUp: true, wantPath: "/hooks/codex", wantPayload: `{"hook_event_name":"Stop"}`},
+		{name: "sidecar down still exits cleanly", args: []string{"hook"}},
+		{name: "invalid harness name is dropped", args: []string{"hook", "../anthropic/v1/messages"}, sidecarUp: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := make(chan string, 1)
+			endpoint := "http://127.0.0.1:1" // nothing listens on port 1
+			if tt.sidecarUp {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					b, _ := io.ReadAll(r.Body)
+					got <- r.URL.Path + " " + string(b)
+					w.WriteHeader(http.StatusAccepted)
+				}))
+				t.Cleanup(srv.Close)
+				endpoint = srv.URL
+			}
+			env := func(k string) (string, bool) {
+				if k == "AGENT_OTEL_HOOK_ENDPOINT" {
+					return endpoint, true
+				}
+				return "", false
+			}
+			var stdout, stderr bytes.Buffer
+
+			code := run(tt.args, env, strings.NewReader(`{"hook_event_name":"Stop"}`), &stdout, &stderr)
+
+			assert.Equal(t, 0, code, "a hook must never fail the agent")
+			assert.Empty(t, stdout.String(), "hook stdout can be fed back to the model")
+			assert.Empty(t, stderr.String())
+			if tt.wantPath != "" {
+				assert.Equal(t, tt.wantPath+" "+tt.wantPayload, <-got)
+			} else {
+				assert.Empty(t, got, "nothing may be sent")
+			}
+		})
+	}
+}
+
+// blockingReader never returns, like a harness that keeps stdin open.
+type blockingReader struct{ release chan struct{} }
+
+func (b blockingReader) Read([]byte) (int, error) {
+	<-b.release
+	return 0, io.EOF
+}
+
+func TestHookNeverBlocksOnStdin(t *testing.T) {
+	t.Parallel()
+
+	release := make(chan struct{})
+	defer close(release)
+	env := func(k string) (string, bool) {
+		if k == "AGENT_OTEL_HOOK_TIMEOUT" {
+			return "50ms", true
+		}
+		return "", false
+	}
+	var stdout, stderr bytes.Buffer
+	start := time.Now()
+
+	code := run([]string{"hook"}, env, blockingReader{release: release}, &stdout, &stderr)
+
+	assert.Equal(t, 0, code)
+	assert.Less(t, time.Since(start), time.Second)
 }

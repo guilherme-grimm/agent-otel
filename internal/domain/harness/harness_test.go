@@ -9,6 +9,32 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/domain/harness"
 )
 
+func TestValidName(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		in   string
+		want bool
+	}{
+		{name: "claude-code", in: "claude-code", want: true},
+		{name: "digits", in: "pi2", want: true},
+		{name: "empty", in: ""},
+		{name: "path traversal", in: "../anthropic/v1/messages"},
+		{name: "slash", in: "a/b"},
+		{name: "upper case", in: "Codex"},
+		{name: "too long", in: string(make([]byte, 65))},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.want, harness.ValidName(tt.in))
+		})
+	}
+}
+
 func TestDetect(t *testing.T) {
 	t.Parallel()
 

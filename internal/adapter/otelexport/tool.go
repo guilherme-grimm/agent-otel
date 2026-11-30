@@ -1,0 +1,73 @@
+package otelexport
+
+import (
+	"context"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	semconv "go.opentelemetry.io/otel/semconv/v1.41.0"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/guilherme-grimm/agent-otel/internal/dto/tool"
+)
+
+const _toolErrorType = "tool_error"
+
+// ToolRecorder exports each completed tool call as an execute_tool span.
+type ToolRecorder struct {
+	tracing *Tracing
+}
+
+var _ tool.Recorder = (*ToolRecorder)(nil)
+
+// NewToolRecorder returns a recorder exporting through tracing.
+func NewToolRecorder(tracing *Tracing) *ToolRecorder {
+	return &ToolRecorder{tracing: tracing}
+}
+
+// RecordTool implements tool.Recorder.
+func (r *ToolRecorder) RecordTool(ctx context.Context, c tool.Call) {
+	_, span := r.tracing.Tracer(c.Harness).Start(ctx, toolSpanName(c),
+		trace.WithNewRoot(),
+		trace.WithSpanKind(trace.SpanKindInternal),
+		trace.WithTimestamp(c.Start),
+		trace.WithAttributes(toolAttributes(c)...),
+	)
+	if c.Outcome == tool.OutcomeError {
+		span.SetStatus(codes.Error, _toolErrorType)
+	}
+	span.End(trace.WithTimestamp(c.End))
+}
+
+func toolSpanName(c tool.Call) string {
+	if c.Name == "" {
+		return "execute_tool"
+	}
+	return "execute_tool " + c.Name
+}
+
+func toolAttributes(c tool.Call) []attribute.KeyValue {
+	attrs := []attribute.KeyValue{
+		semconv.GenAIOperationNameExecuteTool,
+		semconv.GenAIToolCallID(c.ID),
+		attrHarnessName.String(c.Harness),
+	}
+	optional := []struct {
+		ok bool
+		kv attribute.KeyValue
+	}{
+		{c.Name != "", semconv.GenAIToolName(c.Name)},
+		{c.SessionID != "", semconv.SessionID(c.SessionID)},
+		{c.SessionID != "", semconv.GenAIConversationID(c.SessionID)},
+		{c.TurnID != "", attrTurnID.String(c.TurnID)},
+		{c.AgentID != "", semconv.GenAIAgentID(c.AgentID)},
+		{c.AgentType != "", semconv.GenAIAgentName(c.AgentType)},
+		{c.Outcome == tool.OutcomeError, semconv.ErrorTypeKey.String(_toolErrorType)},
+	}
+	for _, o := range optional {
+		if o.ok {
+			attrs = append(attrs, o.kv)
+		}
+	}
+	return attrs
+}

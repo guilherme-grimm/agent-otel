@@ -52,7 +52,11 @@ type Config struct {
 	ListenAddr   string
 	OTLPEndpoint string
 	// AnthropicUpstream is where the proxy forwards Anthropic API traffic.
-	AnthropicUpstream   string
+	AnthropicUpstream string
+	// HookEndpoint is the sidecar base URL the hook client posts to.
+	HookEndpoint string
+	// HookTimeout bounds one hook client call, on the agent's hot path.
+	HookTimeout         time.Duration
 	LogLevel            slog.Level
 	PartialSpanInterval time.Duration
 	ShutdownTimeout     time.Duration
@@ -65,6 +69,8 @@ func Default() Config {
 		ListenAddr:          "127.0.0.1:4820",
 		OTLPEndpoint:        "http://localhost:4318",
 		AnthropicUpstream:   "https://api.anthropic.com",
+		HookEndpoint:        "http://127.0.0.1:4820",
+		HookTimeout:         100 * time.Millisecond,
 		LogLevel:            slog.LevelInfo,
 		PartialSpanInterval: 5 * time.Minute,
 		ShutdownTimeout:     10 * time.Second,
@@ -87,6 +93,8 @@ func Load(lookup LookupFunc) (Config, error) {
 	l.str("OTLP_ENDPOINT", &cfg.OTLPEndpoint)
 	l.str("ANTHROPIC_UPSTREAM", &cfg.AnthropicUpstream)
 	l.level("LOG_LEVEL", &cfg.LogLevel)
+	l.str("HOOK_ENDPOINT", &cfg.HookEndpoint)
+	l.duration("HOOK_TIMEOUT", &cfg.HookTimeout)
 	l.duration("PARTIAL_SPAN_INTERVAL", &cfg.PartialSpanInterval)
 	l.duration("SHUTDOWN_TIMEOUT", &cfg.ShutdownTimeout)
 	l.boolean("FEATURE_PROXY", &cfg.Features.Proxy)
@@ -116,6 +124,12 @@ func (c Config) Validate() error {
 		if _, err := ParseHTTPURL("anthropic upstream", c.AnthropicUpstream); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if _, err := ParseHTTPURL("hook endpoint", c.HookEndpoint); err != nil {
+		errs = append(errs, err)
+	}
+	if c.HookTimeout <= 0 {
+		errs = append(errs, fmt.Errorf("%w: hook timeout must be positive", ErrInvalid))
 	}
 	if c.ShutdownTimeout <= 0 {
 		errs = append(errs, fmt.Errorf("%w: shutdown timeout must be positive", ErrInvalid))
