@@ -60,6 +60,16 @@ func TestRecordTool(t *testing.T) {
 			wantAbsent: []attribute.Key{semconv.GenAIToolNameKey, semconv.GenAIAgentIDKey, "agent.turn.id"},
 			wantStatus: codes.Error,
 		},
+		{
+			name:     "denied tool call",
+			call:     tool.Call{Harness: "claude-code", ID: "toolu_3", Name: "Bash", Start: _start, End: _start, Outcome: tool.OutcomeDenied},
+			wantName: "execute_tool Bash",
+			wantAttrs: map[attribute.Key]attribute.Value{
+				semconv.ErrorTypeKey: attribute.StringValue("tool_denied"),
+				"agent.tool.outcome": attribute.StringValue("denied"),
+			},
+			wantStatus: codes.Error,
+		},
 	}
 
 	for _, tt := range tests {

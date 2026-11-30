@@ -27,6 +27,14 @@ func NewRunRecorder(tracing *Tracing, metrics *Metrics) *RunRecorder {
 	return &RunRecorder{tracing: tracing, metrics: metrics}
 }
 
+// RunStarted implements agentrun.Recorder. The span itself is exported
+// when the run ends; starts only feed metrics.
+func (r *RunRecorder) RunStarted(ctx context.Context, run agentrun.Run) {
+	if r.metrics != nil {
+		r.metrics.recordRunStart(ctx, run)
+	}
+}
+
 // RecordRun implements agentrun.Recorder.
 func (r *RunRecorder) RecordRun(ctx context.Context, run agentrun.Run) {
 	ctx, opts := startOptions(ctx, run.Ref)

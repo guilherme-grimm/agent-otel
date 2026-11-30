@@ -100,7 +100,10 @@ is `service.name`; session, turn and tool ids never become labels).
 | `agent.llm.reasoning.tokens` | counter | model |
 | `agent.turns` / `agent.turn.duration` | counter / histogram `s` | `agent.outcome` = completed, interrupted |
 | `agent.subagent.runs` / `agent.subagent.duration` | counter / histogram `s` | `gen_ai.agent.name`, `agent.outcome` |
-| `agent.tool.calls` / `agent.tool.duration` | counter / histogram `s` | `gen_ai.tool.name`, `agent.outcome` = ok, error, unknown |
+| `agent.llm.errors` | counter | `error.type`, model |
+| `agent.subagent.spawns` | counter (at spawn) | `gen_ai.agent.name` |
+| `agent.tool.calls` / `agent.tool.duration` | counter / histogram `s` | `gen_ai.tool.name`, `agent.outcome` = ok, error, denied, unknown |
+| `agent.tool.denials` | counter | `gen_ai.tool.name` |
 
 ## Development
 

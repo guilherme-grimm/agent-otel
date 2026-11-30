@@ -137,12 +137,16 @@ func New(calls llm.Recorder, tools tool.Recorder, runs agentrun.Recorder, opts .
 
 // output collects what to record once the lock is released.
 type output struct {
-	runs  []agentrun.Run
-	tools []tool.Call
-	calls []llm.Call
+	started []agentrun.Run
+	runs    []agentrun.Run
+	tools   []tool.Call
+	calls   []llm.Call
 }
 
 func (c *Correlator) flush(ctx context.Context, out output) {
+	for i := range out.started {
+		c.runs.RunStarted(ctx, out.started[i])
+	}
 	for i := range out.runs {
 		c.runs.RecordRun(ctx, out.runs[i])
 	}
@@ -218,9 +222,12 @@ func (c *Correlator) emitToolLocked(s *session, call tool.Call, out *output) {
 	s.spawns = slices.DeleteFunc(s.spawns, func(sp spawn) bool { return sp.toolUseID == call.ID })
 }
 
+// outcomeOf classifies a tool closed by a later request's result. Such a
+// tool never sent an end hook; execution failures do (PostToolUseFailure),
+// so an error result here means the tool was denied, not run.
 func outcomeOf(tr llm.ToolResult) tool.Outcome {
 	if tr.IsError {
-		return tool.OutcomeError
+		return tool.OutcomeDenied
 	}
 	return tool.OutcomeOK
 }
@@ -257,6 +264,10 @@ func (c *Correlator) turnStartLocked(s *session, e event.Event, out *output) {
 		r.links = []span.Ref{s.prevTurn}
 	}
 	s.turn = r
+	out.started = append(out.started, agentrun.Run{
+		Kind: agentrun.KindTurn, Ref: r.ref, Harness: s.harness, SessionID: s.id, TurnID: r.turnID,
+		Start: r.start, Links: r.links,
+	})
 }
 
 func (c *Correlator) turnEndLocked(s *session, e event.Event, out *output) {
@@ -301,10 +312,13 @@ func (c *Correlator) subagentStartLocked(s *session, e event.Event, out *output)
 	default:
 		ref.TraceID = traceID("agent", s.id, e.AgentID) // orphan: its own trace
 	}
-	s.agents[e.AgentID] = &agentState{
+	a := &agentState{
 		run: openRun{ref: ref, turnID: e.TurnID, start: e.Time},
 		typ: e.AgentType,
 	}
+	s.agents[e.AgentID] = a
+	started := agentRun(s, e.AgentID, a, time.Time{}, false)
+	out.started = append(out.started, started)
 }
 
 // capAgentsLocked closes the oldest running subagents beyond the cap.

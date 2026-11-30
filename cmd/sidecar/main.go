@@ -224,13 +224,14 @@ func shutdown(
 		}
 	}
 
-	exportCtx, cancelExport := context.WithTimeout(parent, exportBudget)
-	defer cancelExport()
-	if err := tracing.Shutdown(exportCtx); err != nil {
-		errs = append(errs, err)
-	}
-	if err := metrics.Shutdown(exportCtx); err != nil {
-		errs = append(errs, err)
+	// Each signal gets its own share, so a slow trace flush cannot leave the
+	// metrics flush an expired context.
+	for _, flush := range []func(context.Context) error{tracing.Shutdown, metrics.Shutdown} {
+		exportCtx, cancelExport := context.WithTimeout(parent, exportBudget/2)
+		if err := flush(exportCtx); err != nil {
+			errs = append(errs, err)
+		}
+		cancelExport()
 	}
 	return errors.Join(errs...)
 }

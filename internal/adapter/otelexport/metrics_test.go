@@ -101,6 +101,8 @@ func TestMetrics(t *testing.T) {
 	})
 	f.tools.RecordTool(ctx, tool.Call{Ref: child(2), Harness: "claude-code", ID: "t1", Name: "Read", Start: _start, End: _start.Add(4 * time.Millisecond), Outcome: tool.OutcomeOK})
 	f.tools.RecordTool(ctx, tool.Call{Harness: "claude-code", ID: "t2", Name: "Bash", Start: _start, End: _start.Add(time.Second), Outcome: tool.OutcomeError})
+	f.tools.RecordTool(ctx, tool.Call{Harness: "claude-code", ID: "t3", Name: "Bash", Start: _start, End: _start.Add(50 * time.Millisecond), Outcome: tool.OutcomeDenied})
+	f.runs.RunStarted(ctx, agentrun.Run{Kind: agentrun.KindSubagent, Ref: child(3), Harness: "claude-code", AgentType: "Explore", Start: _start})
 	f.runs.RecordRun(ctx, agentrun.Run{Kind: agentrun.KindTurn, Ref: _turnRef, Harness: "claude-code", Start: _start, End: _start.Add(8 * time.Second)})
 	f.runs.RecordRun(ctx, agentrun.Run{Kind: agentrun.KindSubagent, Ref: child(3), Harness: "claude-code", AgentType: "Explore", Start: _start, End: _start.Add(3 * time.Second), Interrupted: true})
 
@@ -128,6 +130,11 @@ func TestMetrics(t *testing.T) {
 		{name: "turn duration", metric: "agent.turn.duration", match: semconv.GenAIOperationNameInvokeAgent, wantSum: 8, wantCount: 1},
 		{name: "subagent runs by type", metric: "agent.subagent.runs", match: semconv.GenAIAgentName("Explore"), wantSum: 1},
 		{name: "interrupted subagents", metric: "agent.subagent.runs", match: attribute.String("agent.outcome", "interrupted"), wantSum: 1},
+		{name: "subagent duration", metric: "agent.subagent.duration", match: semconv.GenAIAgentName("Explore"), wantSum: 3, wantCount: 1},
+		{name: "subagent spawns counted at start", metric: "agent.subagent.spawns", match: semconv.GenAIAgentName("Explore"), wantSum: 1},
+		{name: "model call errors by type", metric: "agent.llm.errors", match: semconv.ErrorTypeKey.String("overloaded_error"), wantSum: 1},
+		{name: "denied tool calls", metric: "agent.tool.denials", match: semconv.GenAIToolName("Bash"), wantSum: 1},
+		{name: "denied is its own tool outcome", metric: "agent.tool.calls", match: attribute.String("agent.outcome", "denied"), wantSum: 1},
 	}
 
 	for _, tt := range tests {
@@ -143,8 +150,26 @@ func TestMetrics(t *testing.T) {
 			}
 		})
 	}
-	assert.Equal(t, "s", got["gen_ai.client.operation.duration"].Unit)
-	assert.Equal(t, "{token}", got["gen_ai.client.token.usage"].Unit)
+	units := map[string]string{
+		"gen_ai.client.token.usage":                   "{token}",
+		"gen_ai.client.operation.duration":            "s",
+		"gen_ai.client.operation.time_to_first_chunk": "s",
+		"agent.llm.cache.tokens":                      "{token}",
+		"agent.llm.reasoning.tokens":                  "{token}",
+		"agent.llm.errors":                            "{call}",
+		"agent.turns":                                 "{turn}",
+		"agent.turn.duration":                         "s",
+		"agent.subagent.spawns":                       "{run}",
+		"agent.subagent.runs":                         "{run}",
+		"agent.subagent.duration":                     "s",
+		"agent.tool.calls":                            "{call}",
+		"agent.tool.duration":                         "s",
+		"agent.tool.denials":                          "{call}",
+	}
+	for name, unit := range units {
+		assert.Equal(t, unit, got[name].Unit, "unit of %s", name)
+	}
+	assert.Len(t, got, len(units), "every exported metric has its unit asserted")
 }
 
 // points sums the data points whose attributes include match: histogram
@@ -229,16 +254,40 @@ func TestDurationHistogramsCarryExemplarsOfTheirSpans(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture()
-	f.tools.RecordTool(t.Context(), tool.Call{Ref: child(9), Harness: "claude-code", ID: "t1", Name: "Read", Start: _start, End: _start.Add(time.Millisecond), Outcome: tool.OutcomeOK})
+	ctx := t.Context()
+	f.calls.RecordCall(ctx, llm.Call{
+		Ref: child(1), Provider: llm.ProviderAnthropic, Harness: "claude-code", ResponseID: "msg_1",
+		Start: _start, FirstChunk: _start.Add(time.Millisecond), End: _start.Add(time.Second),
+	})
+	f.tools.RecordTool(ctx, tool.Call{Ref: child(2), Harness: "claude-code", ID: "t1", Name: "Read", Start: _start, End: _start.Add(time.Millisecond), Outcome: tool.OutcomeOK})
+	f.runs.RecordRun(ctx, agentrun.Run{Kind: agentrun.KindSubagent, Ref: child(3), Harness: "claude-code", Start: _start, End: _start.Add(time.Second)})
+	f.runs.RecordRun(ctx, agentrun.Run{Kind: agentrun.KindTurn, Ref: _turnRef, Harness: "claude-code", Start: _start, End: _start.Add(time.Second)})
+	got := f.readers.collect(t, "claude-code")
 
-	h, ok := f.readers.collect(t, "claude-code")["agent.tool.duration"].Data.(metricdata.Histogram[float64])
-	require.True(t, ok)
-	require.Len(t, h.DataPoints, 1)
-	require.NotEmpty(t, h.DataPoints[0].Exemplars, "exemplars link a measurement to its trace")
-	ex := h.DataPoints[0].Exemplars[0]
-	ref := child(9)
-	assert.Equal(t, ref.TraceID[:], ex.TraceID)
-	assert.Equal(t, ref.SpanID[:], ex.SpanID)
+	tests := []struct {
+		metric string
+		ref    span.Ref
+	}{
+		{metric: "gen_ai.client.operation.duration", ref: child(1)},
+		{metric: "gen_ai.client.operation.time_to_first_chunk", ref: child(1)},
+		{metric: "agent.tool.duration", ref: child(2)},
+		{metric: "agent.subagent.duration", ref: child(3)},
+		{metric: "agent.turn.duration", ref: _turnRef},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.metric, func(t *testing.T) {
+			t.Parallel()
+
+			h, ok := got[tt.metric].Data.(metricdata.Histogram[float64])
+			require.True(t, ok)
+			require.Len(t, h.DataPoints, 1)
+			require.NotEmpty(t, h.DataPoints[0].Exemplars, "exemplars link a measurement to its trace")
+			ex := h.DataPoints[0].Exemplars[0]
+			assert.Equal(t, tt.ref.TraceID[:], ex.TraceID)
+			assert.Equal(t, tt.ref.SpanID[:], ex.SpanID)
+		})
+	}
 }
 
 func TestEachHarnessIsItsOwnService(t *testing.T) {

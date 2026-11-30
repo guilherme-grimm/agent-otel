@@ -172,6 +172,9 @@ type instruments struct {
 	firstChunk    metric.Float64Histogram
 	cacheTokens   metric.Int64Counter
 	reasonTokens  metric.Int64Counter
+	llmErrors     metric.Int64Counter
+	spawns        metric.Int64Counter
+	denials       metric.Int64Counter
 	turns         metric.Int64Counter
 	turnDuration  metric.Float64Histogram
 	subagents     metric.Int64Counter
@@ -211,6 +214,9 @@ func newInstruments(meter metric.Meter) *instruments {
 		firstChunk:    f64h("gen_ai.client.operation.time_to_first_chunk", "Time to the first streamed content chunk.", _llmBuckets),
 		cacheTokens:   i64c("agent.llm.cache.tokens", "{token}", "Prompt-cache tokens read or written."),
 		reasonTokens:  i64c("agent.llm.reasoning.tokens", "{token}", "Output tokens spent on reasoning."),
+		llmErrors:     i64c("agent.llm.errors", "{call}", "Failed model calls, by error type."),
+		spawns:        i64c("agent.subagent.spawns", "{run}", "Subagents started."),
+		denials:       i64c("agent.tool.denials", "{call}", "Tool calls denied before running."),
 		turns:         i64c("agent.turns", "{turn}", "User turns handled."),
 		turnDuration:  f64h("agent.turn.duration", "User turn duration, prompt to stop.", _runBuckets),
 		subagents:     i64c("agent.subagent.runs", "{run}", "Subagent runs."),
@@ -238,6 +244,7 @@ func (m *Metrics) recordCall(ctx context.Context, c llm.Call) {
 	durAttrs := base
 	if c.ErrorType != "" {
 		durAttrs = append(append([]attribute.KeyValue(nil), base...), semconv.ErrorTypeKey.String(c.ErrorType))
+		in.llmErrors.Add(ctx, 1, metric.WithAttributes(durAttrs...))
 	}
 	in.opDuration.Record(ctx, c.End.Sub(c.Start).Seconds(), metric.WithAttributes(durAttrs...))
 	if !c.FirstChunk.IsZero() {
@@ -271,6 +278,20 @@ func (m *Metrics) recordTool(ctx context.Context, c tool.Call) {
 	)
 	in.toolCalls.Add(ctx, 1, attrs)
 	in.toolDuration.Record(ctx, c.End.Sub(c.Start).Seconds(), attrs)
+	if c.Outcome == tool.OutcomeDenied {
+		in.denials.Add(ctx, 1, metric.WithAttributes(semconv.GenAIToolName(c.Name)))
+	}
+}
+
+// recordRunStart counts subagents when they spawn, not when they end.
+func (m *Metrics) recordRunStart(ctx context.Context, r agentrun.Run) {
+	if r.Kind != agentrun.KindSubagent {
+		return
+	}
+	m.instruments(r.Harness).spawns.Add(ctx, 1, metric.WithAttributes(
+		semconv.GenAIOperationNameInvokeAgent,
+		semconv.GenAIAgentName(agentName(r)),
+	))
 }
 
 func (m *Metrics) recordRun(ctx context.Context, r agentrun.Run) {

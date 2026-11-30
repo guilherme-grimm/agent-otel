@@ -11,7 +11,10 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/dto/tool"
 )
 
-const _toolErrorType = "tool_error"
+const (
+	_toolErrorType  = "tool_error"
+	_toolDeniedType = "tool_denied"
+)
 
 // ToolRecorder exports each completed tool call as an execute_tool span.
 type ToolRecorder struct {
@@ -39,10 +42,21 @@ func (r *ToolRecorder) RecordTool(ctx context.Context, c tool.Call) {
 	if r.metrics != nil {
 		r.metrics.recordTool(ctx, c)
 	}
-	if c.Outcome == tool.OutcomeError {
-		span.SetStatus(codes.Error, _toolErrorType)
+	if et := toolErrorType(c.Outcome); et != "" {
+		span.SetStatus(codes.Error, et)
 	}
 	span.End(trace.WithTimestamp(c.End))
+}
+
+func toolErrorType(o tool.Outcome) string {
+	switch o {
+	case tool.OutcomeError:
+		return _toolErrorType
+	case tool.OutcomeDenied:
+		return _toolDeniedType
+	case tool.OutcomeOK, tool.OutcomeUnknown:
+	}
+	return ""
 }
 
 func toolSpanName(c tool.Call) string {
@@ -69,7 +83,7 @@ func toolAttributes(c tool.Call) []attribute.KeyValue {
 		{c.TurnID != "", attrTurnID.String(c.TurnID)},
 		{c.AgentID != "", semconv.GenAIAgentID(c.AgentID)},
 		{c.AgentType != "", semconv.GenAIAgentName(c.AgentType)},
-		{c.Outcome == tool.OutcomeError, semconv.ErrorTypeKey.String(_toolErrorType)},
+		{toolErrorType(c.Outcome) != "", semconv.ErrorTypeKey.String(toolErrorType(c.Outcome))},
 	}
 	for _, o := range optional {
 		if o.ok {
