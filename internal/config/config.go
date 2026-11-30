@@ -128,12 +128,14 @@ func (c Config) Validate() error {
 
 // ParseUpstream parses and checks an absolute http(s) upstream URL.
 func ParseUpstream(raw string) (*url.URL, error) {
+	// Errors never echo raw: it may embed credentials (user:pass@host).
 	u, err := url.Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("%w: upstream %q: %w", ErrInvalid, raw, err)
+		return nil, fmt.Errorf("%w: upstream is not a valid URL", ErrInvalid)
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("%w: upstream %q must be an absolute http(s) URL", ErrInvalid, raw)
+		return nil, fmt.Errorf("%w: upstream %q must be an absolute http(s) URL",
+			ErrInvalid, u.Redacted())
 	}
 	return u, nil
 }

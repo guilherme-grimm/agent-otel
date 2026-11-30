@@ -45,16 +45,29 @@ func (c *capture) snapshot() ([]byte, bool) {
 }
 
 // requestTee copies the request body into a capture as upstream reads it.
-// The transport may still be reading when the response completes, so the
-// capture is locked.
+// The transport may still be reading when the response completes, so state
+// is locked, and a body upstream never finished reading is reported as
+// truncated.
 type requestTee struct {
 	body    io.ReadCloser
 	capture *capture
+	// length is the declared Content-Length, or -1 if unknown.
+	length int64
+
+	mu       sync.Mutex
+	read     int64
+	complete bool
 }
 
 func (t *requestTee) Read(p []byte) (int, error) {
 	n, err := t.body.Read(p)
 	t.capture.write(p[:n])
+	t.mu.Lock()
+	t.read += int64(n)
+	if errors.Is(err, io.EOF) || (t.length >= 0 && t.read >= t.length) {
+		t.complete = true
+	}
+	t.mu.Unlock()
 	return n, err
 }
 
@@ -63,7 +76,10 @@ func (t *requestTee) Close() error {
 }
 
 func (t *requestTee) snapshot() ([]byte, bool) {
-	return t.capture.snapshot()
+	b, truncated := t.capture.snapshot()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return b, truncated || !t.complete
 }
 
 // responseTee copies the response body into a capture as the client reads

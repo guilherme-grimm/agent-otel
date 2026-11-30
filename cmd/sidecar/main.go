@@ -69,17 +69,20 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	mux := httpapi.NewMux()
 	// Observers outlive the signal so queued exchanges drain on shutdown;
 	// Close bounds that with the shutdown timeout.
-	px, err := mountProxy(context.WithoutCancel(ctx), cfg, mux, logger)
+	px, err := newProxy(context.WithoutCancel(ctx), cfg, logger)
 	if err != nil {
 		return err
+	}
+	var root http.Handler = httpapi.NewMux()
+	if px != nil {
+		root = httpapi.Prefixed(_anthropicPrefix, px, root)
 	}
 
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           mux,
+		Handler:           root,
 		ReadHeaderTimeout: _readHeaderTimeout,
 	}
 	errc := make(chan error, 1)
@@ -109,9 +112,7 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	return nil
 }
 
-func mountProxy(
-	ctx context.Context, cfg config.Config, mux *http.ServeMux, logger *slog.Logger,
-) (*proxy.Handler, error) {
+func newProxy(ctx context.Context, cfg config.Config, logger *slog.Logger) (*proxy.Handler, error) {
 	if !cfg.Features.Proxy {
 		return nil, nil //nolint:nilnil // a disabled feature has no handler and no error
 	}
@@ -119,9 +120,7 @@ func mountProxy(
 	if err != nil {
 		return nil, fmt.Errorf("anthropic upstream: %w", err)
 	}
-	px := proxy.New(ctx, upstream, logobserver.New(logger), proxy.WithLogger(logger))
-	mux.Handle(_anthropicPrefix+"/", http.StripPrefix(_anthropicPrefix, px))
-	return px, nil
+	return proxy.New(ctx, upstream, logobserver.New(logger), proxy.WithLogger(logger)), nil
 }
 
 func logStarted(logger *slog.Logger, cfg config.Config) {

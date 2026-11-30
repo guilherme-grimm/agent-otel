@@ -19,8 +19,13 @@ type Chunk struct {
 //
 // Headers are redacted copies (see RedactHeader). Bodies are the raw bytes as
 // sent on the wire, so they may still be Content-Encoded, and are capped:
-// the *Truncated flags report whether capture stopped early. Truncation never
-// affects what the client receives.
+// the *Truncated flags report whether capture is incomplete (capped, or the
+// body was never fully read). Truncation never affects what the client
+// receives.
+//
+// Bodies are unfiltered and may carry identifiers that must never be
+// exported, such as Anthropic's request metadata.user_id (account and device
+// IDs). Observers must extract what they need and drop the rest.
 type Exchange struct {
 	Method string
 	// Path is the upstream request path, after any mount prefix was stripped.

@@ -82,6 +82,16 @@ func TestLoad(t *testing.T) {
 			wantErrIs: config.ErrInvalid,
 		},
 		{
+			name:      "credentials in invalid upstream are not echoed",
+			env:       map[string]string{"ANTHROPIC_UPSTREAM": "ftp://alice:s3cret@example.com"},
+			wantErrIs: config.ErrInvalid,
+		},
+		{
+			name:      "credentials in unparsable upstream are not echoed",
+			env:       map[string]string{"ANTHROPIC_UPSTREAM": "https://alice:s3cret@host:bad"},
+			wantErrIs: config.ErrInvalid,
+		},
+		{
 			name:      "non-http upstream",
 			env:       map[string]string{"ANTHROPIC_UPSTREAM": "ftp://example.com"},
 			wantErrIs: config.ErrInvalid,
@@ -138,6 +148,7 @@ func TestLoad(t *testing.T) {
 				assert.True(t, strings.HasPrefix(fe.Key, buildinfo.EnvPrefix()))
 			case tt.wantErrIs != nil:
 				require.ErrorIs(t, err, tt.wantErrIs)
+				assert.NotContains(t, err.Error(), "s3cret", "errors must not echo credentials")
 			default:
 				require.NoError(t, err)
 				want := config.Default()

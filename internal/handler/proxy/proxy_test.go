@@ -1,6 +1,7 @@
 package proxy_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"io"
@@ -487,4 +488,124 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.w.Write(p)
+}
+
+func TestUnparsableQueryIsPreserved(t *testing.T) {
+	t.Parallel()
+
+	up := &echo{}
+	base, _ := setup(t, up, newRecorder())
+
+	roundTrip(t, http.MethodGet, base+"/v1/models?limit=2&after=a;b", "", nil)
+
+	up.mu.Lock()
+	defer up.mu.Unlock()
+	assert.Equal(t, "limit=2&after=a;b", up.qry)
+}
+
+func TestEarlyResponseMarksRequestCaptureIncomplete(t *testing.T) {
+	t.Parallel()
+
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized) // body never read
+	})
+	rec := newRecorder()
+	base, _ := setup(t, upstream, rec, proxy.WithLogger(slog.New(slog.DiscardHandler)))
+
+	resp, err := http.DefaultClient.Do(request(t, http.MethodPost, base+"/v1/messages",
+		strings.Repeat("x", 16<<20), nil))
+	if err == nil {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+	}
+
+	ex := rec.next(t)
+	assert.True(t, ex.RequestTruncated, "a request body upstream never finished reading is not complete")
+}
+
+func TestCompressionIsNotNegotiatedOnClientsBehalf(t *testing.T) {
+	t.Parallel()
+
+	gotEncoding := make(chan string, 1)
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotEncoding <- r.Header.Get("Accept-Encoding")
+		_, _ = io.WriteString(w, "ok")
+	})
+	base, _ := setup(t, upstream, newRecorder())
+
+	client := &http.Client{Transport: &http.Transport{DisableCompression: true}}
+	resp, err := client.Do(request(t, http.MethodGet, base+"/v1/models", "", nil))
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+
+	assert.Empty(t, <-gotEncoding, "upstream must see exactly the client's Accept-Encoding")
+}
+
+func TestProtocolUpgradePassesThrough(t *testing.T) {
+	t.Parallel()
+
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Upgrade") != "echo" {
+			http.Error(w, "upgrade required", http.StatusUpgradeRequired)
+			return
+		}
+		conn, rw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = rw.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n")
+		_ = rw.Flush()
+		line, _ := rw.ReadString('\n')
+		_, _ = rw.WriteString(line)
+		_ = rw.Flush()
+	})
+	rec := newRecorder()
+	base, _ := setup(t, upstream, rec)
+	u, err := url.Parse(base)
+	require.NoError(t, err)
+
+	var d net.Dialer
+	conn, err := d.DialContext(t.Context(), "tcp", u.Host)
+	require.NoError(t, err)
+	defer conn.Close()
+	require.NoError(t, conn.SetDeadline(time.Now().Add(_wait)))
+	_, err = io.WriteString(conn, "GET /v1/realtime HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n")
+	require.NoError(t, err)
+
+	br := bufio.NewReader(conn)
+	resp, err := http.ReadResponse(br, nil)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode)
+
+	_, err = io.WriteString(conn, "ping\n")
+	require.NoError(t, err)
+	line, err := br.ReadString('\n')
+	require.NoError(t, err)
+	assert.Equal(t, "ping\n", line)
+	assert.Equal(t, http.StatusSwitchingProtocols, rec.next(t).Status)
+}
+
+func TestQueueByteBudget(t *testing.T) {
+	t.Parallel()
+
+	block := make(chan struct{})
+	obs := exchange.ObserverFunc(func(ctx context.Context, _ exchange.Exchange) {
+		select {
+		case <-block:
+		case <-ctx.Done():
+		}
+	})
+	base, h := setup(t, &echo{}, obs, proxy.WithQueueSize(100), proxy.WithQueueBytes(1024))
+	defer close(block)
+
+	for range 5 {
+		roundTrip(t, http.MethodPost, base+"/v1/messages", strings.Repeat("x", 200), nil)
+	}
+
+	// Each exchange holds 400 bytes (request + echoed response). Bytes count
+	// until observed, so two fit the 1024 byte budget and three are dropped.
+	assert.Eventually(t, func() bool { return h.Dropped() == 3 }, _wait, 10*time.Millisecond)
 }

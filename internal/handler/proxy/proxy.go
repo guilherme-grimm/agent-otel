@@ -22,6 +22,7 @@ const (
 	_defaultMaxCapture = 32 << 20
 	_defaultMaxChunks  = 4096
 	_defaultQueueSize  = 256
+	_defaultQueueBytes = 256 << 20
 )
 
 // Option configures a Handler.
@@ -33,6 +34,7 @@ type options struct {
 	maxCapture int
 	maxChunks  int
 	queueSize  int
+	queueBytes int64
 }
 
 // WithLogger sets the logger. Headers are never logged.
@@ -51,6 +53,10 @@ func WithMaxChunks(n int) Option { return func(o *options) { o.maxChunks = n } }
 // before new ones are dropped.
 func WithQueueSize(n int) Option { return func(o *options) { o.queueSize = n } }
 
+// WithQueueBytes caps the total captured body bytes held by exchanges that
+// are queued or being observed. Exchanges that would exceed it are dropped.
+func WithQueueBytes(n int64) Option { return func(o *options) { o.queueBytes = n } }
+
 // Handler is the proxy. Create it with New and release it with Close.
 type Handler struct {
 	rp         *httputil.ReverseProxy
@@ -65,23 +71,24 @@ type Handler struct {
 func New(ctx context.Context, upstream *url.URL, obs exchange.Observer, opts ...Option) *Handler {
 	o := options{
 		logger:     slog.New(slog.DiscardHandler),
-		transport:  http.DefaultTransport,
+		transport:  defaultTransport(),
 		maxCapture: _defaultMaxCapture,
 		maxChunks:  _defaultMaxChunks,
 		queueSize:  _defaultQueueSize,
+		queueBytes: _defaultQueueBytes,
 	}
 	for _, opt := range opts {
 		opt(&o)
 	}
 
 	h := &Handler{
-		dispatch:   newDispatcher(ctx, obs, o.queueSize, o.logger),
+		dispatch:   newDispatcher(ctx, obs, o.queueSize, o.queueBytes, o.logger),
 		logger:     o.logger,
 		maxCapture: o.maxCapture,
 		maxChunks:  o.maxChunks,
 	}
 	h.rp = &httputil.ReverseProxy{
-		Rewrite:        func(r *httputil.ProxyRequest) { r.SetURL(upstream) },
+		Rewrite:        func(r *httputil.ProxyRequest) { rewrite(r, upstream) },
 		Transport:      o.transport,
 		FlushInterval:  -1,
 		ModifyResponse: h.modifyResponse,
@@ -100,7 +107,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reqHdr: exchange.RedactHeader(r.Header),
 	}
 	if r.Body != nil && r.Body != http.NoBody {
-		st.req = &requestTee{body: r.Body, capture: newCapture(h.maxCapture)}
+		st.req = &requestTee{
+			body:    r.Body,
+			capture: newCapture(h.maxCapture),
+			length:  r.ContentLength,
+		}
 		r.Body = st.req
 	}
 	h.rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), stateKey{}, st)))
@@ -134,6 +145,12 @@ func (h *Handler) modifyResponse(resp *http.Response) (err error) {
 	st.status = resp.StatusCode
 	st.respHdr = exchange.RedactHeader(resp.Header)
 	st.headers = time.Now()
+	if resp.StatusCode == http.StatusSwitchingProtocols {
+		// The upgraded body must stay an io.ReadWriteCloser for the tunnel;
+		// record the handshake and leave the connection alone.
+		h.finish(st, nil, nil)
+		return nil
+	}
 	resp.Body = &responseTee{
 		body:      resp.Body,
 		capture:   newCapture(h.maxCapture),
@@ -142,6 +159,26 @@ func (h *Handler) modifyResponse(resp *http.Response) (err error) {
 		done:      func(t *responseTee, err error) { h.finish(st, t, err) },
 	}
 	return nil
+}
+
+// rewrite targets upstream while keeping the client's raw query, which
+// ReverseProxy would otherwise strip of parameters it cannot parse.
+func rewrite(r *httputil.ProxyRequest, upstream *url.URL) {
+	r.SetURL(upstream)
+	r.Out.URL.RawQuery = r.In.URL.RawQuery
+}
+
+// defaultTransport is http.DefaultTransport without transparent
+// compression, so upstream sees exactly the client's Accept-Encoding and
+// the client receives exactly upstream's bytes.
+func defaultTransport() http.RoundTripper {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return http.DefaultTransport
+	}
+	t := base.Clone()
+	t.DisableCompression = true
+	return t
 }
 
 func (h *Handler) errorHandler(w http.ResponseWriter, r *http.Request, err error) {
