@@ -93,10 +93,11 @@ func (t *Tracker) start(e event.Event) {
 	t.evictLocked()
 }
 
-// end builds the completed call. Receipt times include hook process
-// overhead, so the harness-reported duration wins when present: a paired
-// call spans it from the start receipt (the tool runs right after the
-// start hook returns); an unpaired one is backdated by it from the end.
+// end builds the completed call. It ends at the end receipt. When the
+// harness measured the execution, the call is backdated by that duration,
+// but never before its start receipt: receipt gaps include hook process
+// overhead and time spent waiting for permission, neither of which is
+// execution time.
 func (t *Tracker) end(e event.Event) tool.Call {
 	t.mu.Lock()
 	start, found := t.takeLocked(e.ToolUseID)
@@ -110,15 +111,15 @@ func (t *Tracker) end(e event.Event) tool.Call {
 		AgentType: first(e.AgentType, start.AgentType),
 		ID:        e.ToolUseID,
 		Name:      first(e.ToolName, start.ToolName),
-		Start:     e.Time.Add(-e.Duration),
+		Start:     e.Time,
 		End:       e.Time,
 		Outcome:   tool.OutcomeOK,
 	}
-	if found {
+	if e.Measured {
+		c.Start = e.Time.Add(-e.Duration)
+	}
+	if found && (!e.Measured || c.Start.Before(start.Time)) {
 		c.Start = start.Time
-		if e.Duration > 0 {
-			c.End = start.Time.Add(e.Duration)
-		}
 	}
 	if e.Failed {
 		c.Outcome = tool.OutcomeError
@@ -126,6 +127,8 @@ func (t *Tracker) end(e event.Event) tool.Call {
 	return c
 }
 
+// takeLocked removes and returns id's start, unless it outlived the TTL:
+// eviction only runs on new starts, so a stale entry may still be here.
 func (t *Tracker) takeLocked(id string) (event.Event, bool) {
 	el, ok := t.open[id]
 	if !ok {
@@ -133,6 +136,9 @@ func (t *Tracker) takeLocked(id string) (event.Event, bool) {
 	}
 	delete(t.open, id)
 	e, _ := t.order.Remove(el).(event.Event)
+	if e.Time.Before(t.now().Add(-t.ttl)) {
+		return event.Event{}, false
+	}
 	return e, true
 }
 

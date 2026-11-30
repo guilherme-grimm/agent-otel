@@ -55,6 +55,17 @@ func TestSend(t *testing.T) {
 		},
 		{name: "sidecar down", url: closedURL, wantErr: true},
 		{
+			name: "redirects are not followed",
+			url: server(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/elsewhere" {
+					http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+					return
+				}
+				w.WriteHeader(http.StatusAccepted) // must never be reached
+			}),
+			wantErr: true,
+		},
+		{
 			name: "rejected",
 			url: server(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusBadRequest)
@@ -81,7 +92,7 @@ func TestSend(t *testing.T) {
 			url := tt.url(t)
 			start := time.Now()
 
-			err := hookclient.Send(t.Context(), http.DefaultClient, url, []byte(`{"hook_event_name":"Stop"}`), timeout)
+			err := hookclient.Send(t.Context(), hookclient.NewHTTPClient(), url, []byte(`{"hook_event_name":"Stop"}`), timeout)
 
 			assert.Less(t, time.Since(start), timeout+200*time.Millisecond, "must never hold up the agent")
 			if tt.wantErr {

@@ -14,6 +14,15 @@ import (
 	"time"
 )
 
+// NewHTTPClient returns a client that never follows redirects: a hook
+// payload carries prompts and tool output, and must reach the sidecar's hook
+// receiver or nowhere.
+func NewHTTPClient() *http.Client {
+	return &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
 // Send posts payload to url, giving up after timeout.
 func Send(ctx context.Context, client *http.Client, url string, payload []byte, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -30,7 +39,7 @@ func Send(ctx context.Context, client *http.Client, url string, payload []byte, 
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-	if resp.StatusCode >= http.StatusBadRequest {
+	if resp.StatusCode >= http.StatusMultipleChoices {
 		return fmt.Errorf("hook send: status %d", resp.StatusCode)
 	}
 	return nil

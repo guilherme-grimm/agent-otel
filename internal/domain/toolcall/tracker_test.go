@@ -44,7 +44,7 @@ func pre(id string, at time.Time) event.Event {
 func post(id string, at time.Time, d time.Duration) event.Event {
 	return event.Event{
 		Kind: event.KindToolEnd, Harness: "claude-code", SessionID: "s1",
-		ToolUseID: id, Time: at, Duration: d,
+		ToolUseID: id, Time: at, Duration: d, Measured: true,
 	}
 }
 
@@ -59,21 +59,58 @@ func TestTracker(t *testing.T) {
 		wantOpen int
 	}{
 		{
-			// Receipt times include hook process overhead (~100ms per pair in
-			// practice); the harness-measured duration is authoritative.
-			name:   "paired call spans the harness-measured duration from the start",
-			events: []event.Event{pre("t1", _t0), post("t1", _t0.Add(2*time.Second), 5*time.Millisecond)},
+			// Receipt gaps include hook overhead; the measured duration wins.
+			name:   "measured call is backdated from the end receipt",
+			events: []event.Event{pre("t1", _t0), post("t1", _t0.Add(100*time.Millisecond), 5*time.Millisecond)},
 			want: []tool.Call{{
 				Harness: "claude-code", SessionID: "s1", TurnID: "p1", ID: "t1", Name: "Bash",
-				Start: _t0, End: _t0.Add(5 * time.Millisecond), Outcome: tool.OutcomeOK,
+				Start: _t0.Add(95 * time.Millisecond), End: _t0.Add(100 * time.Millisecond), Outcome: tool.OutcomeOK,
 			}},
 		},
 		{
-			name:   "paired call without reported duration ends at the end receipt",
-			events: []event.Event{pre("t1", _t0), post("t1", _t0.Add(2*time.Second), 0)},
+			// A five minute permission prompt is not execution time.
+			name:   "permission wait stays outside the span",
+			events: []event.Event{pre("t1", _t0), post("t1", _t0.Add(5*time.Minute), 5*time.Millisecond)},
+			want: []tool.Call{{
+				Harness: "claude-code", SessionID: "s1", TurnID: "p1", ID: "t1", Name: "Bash",
+				Start: _t0.Add(5*time.Minute - 5*time.Millisecond), End: _t0.Add(5 * time.Minute), Outcome: tool.OutcomeOK,
+			}},
+		},
+		{
+			name:   "measured duration never starts before the start receipt",
+			events: []event.Event{pre("t1", _t0), post("t1", _t0.Add(time.Second), 3*time.Second)},
+			want: []tool.Call{{
+				Harness: "claude-code", SessionID: "s1", TurnID: "p1", ID: "t1", Name: "Bash",
+				Start: _t0, End: _t0.Add(time.Second), Outcome: tool.OutcomeOK,
+			}},
+		},
+		{
+			name:   "measured zero duration is a point in time",
+			events: []event.Event{pre("t1", _t0), post("t1", _t0.Add(100*time.Millisecond), 0)},
+			want: []tool.Call{{
+				Harness: "claude-code", SessionID: "s1", TurnID: "p1", ID: "t1", Name: "Bash",
+				Start: _t0.Add(100 * time.Millisecond), End: _t0.Add(100 * time.Millisecond), Outcome: tool.OutcomeOK,
+			}},
+		},
+		{
+			name: "unmeasured call ends at the end receipt",
+			events: []event.Event{pre("t1", _t0), func() event.Event {
+				e := post("t1", _t0.Add(2*time.Second), 0)
+				e.Measured = false
+				return e
+			}()},
 			want: []tool.Call{{
 				Harness: "claude-code", SessionID: "s1", TurnID: "p1", ID: "t1", Name: "Bash",
 				Start: _t0, End: _t0.Add(2 * time.Second), Outcome: tool.OutcomeOK,
+			}},
+		},
+		{
+			name:   "start older than the ttl is not paired",
+			opts:   []toolcall.Option{toolcall.WithTTL(time.Minute), toolcall.WithClock(func() time.Time { return _t0.Add(time.Hour) })},
+			events: []event.Event{pre("t1", _t0), post("t1", _t0.Add(time.Hour), 0)},
+			want: []tool.Call{{
+				Harness: "claude-code", SessionID: "s1", ID: "t1",
+				Start: _t0.Add(time.Hour), End: _t0.Add(time.Hour), Outcome: tool.OutcomeOK,
 			}},
 		},
 		{
@@ -93,7 +130,7 @@ func TestTracker(t *testing.T) {
 			}()},
 			want: []tool.Call{{
 				Harness: "claude-code", SessionID: "s1", TurnID: "p1", ID: "t1", Name: "Bash",
-				Start: _t0, End: _t0.Add(time.Second), Outcome: tool.OutcomeError,
+				Start: _t0.Add(time.Second), End: _t0.Add(time.Second), Outcome: tool.OutcomeError,
 			}},
 		},
 		{
@@ -104,7 +141,7 @@ func TestTracker(t *testing.T) {
 		{
 			name:     "duplicate start keeps one entry with the latest time",
 			events:   []event.Event{pre("t1", _t0), pre("t1", _t0.Add(time.Second)), post("t1", _t0.Add(3*time.Second), 0)},
-			want:     []tool.Call{{Harness: "claude-code", SessionID: "s1", TurnID: "p1", ID: "t1", Name: "Bash", Start: _t0.Add(time.Second), End: _t0.Add(3 * time.Second), Outcome: tool.OutcomeOK}},
+			want:     []tool.Call{{Harness: "claude-code", SessionID: "s1", TurnID: "p1", ID: "t1", Name: "Bash", Start: _t0.Add(3 * time.Second), End: _t0.Add(3 * time.Second), Outcome: tool.OutcomeOK}},
 			wantOpen: 0,
 		},
 		{

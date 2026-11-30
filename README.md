@@ -28,8 +28,8 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:4820/anthropic claude
 
 Tool spans come from harness hooks. Until `agent-otel setup claude-code`
 lands (#9), add `agent-otel hook` as a command hook for `PreToolUse`,
-`PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStart` and
-`SubagentStop` in Claude Code's settings. The hook client never prints and
+`PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `Stop`,
+`SubagentStart` and `SubagentStop` in Claude Code's settings. The hook client never prints and
 always exits 0 within `AGENT_OTEL_HOOK_TIMEOUT`.
 
 ## Configuration

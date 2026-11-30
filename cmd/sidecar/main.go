@@ -85,12 +85,39 @@ func runHook(args []string, lookup config.LookupFunc, stdin io.Reader) {
 	if len(args) > 0 {
 		name = args[0]
 	}
-	payload, err := io.ReadAll(io.LimitReader(stdin, hookapi.MaxBody))
+	if !harness.ValidName(name) {
+		return
+	}
+	// One deadline covers reading stdin too: a harness that never closes
+	// it must not stall the agent.
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.HookTimeout)
+	defer cancel()
+	payload, err := readAll(ctx, io.LimitReader(stdin, hookapi.MaxBody))
 	if err != nil {
 		return
 	}
 	url := strings.TrimSuffix(cfg.HookEndpoint, "/") + "/hooks/" + name
-	_ = hookclient.Send(context.Background(), http.DefaultClient, url, payload, cfg.HookTimeout)
+	_ = hookclient.Send(ctx, hookclient.NewHTTPClient(), url, payload, cfg.HookTimeout)
+}
+
+// readAll reads r to EOF or until ctx ends. On timeout the reading
+// goroutine is abandoned; the hook process exits right after.
+func readAll(ctx context.Context, r io.Reader) ([]byte, error) {
+	type result struct {
+		b   []byte
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		b, err := io.ReadAll(r)
+		done <- result{b: b, err: err}
+	}()
+	select {
+	case res := <-done:
+		return res.b, res.err
+	case <-ctx.Done():
+		return nil, fmt.Errorf("read hook payload: %w", ctx.Err())
+	}
 }
 
 func serve(lookup config.LookupFunc, stderr io.Writer) error {

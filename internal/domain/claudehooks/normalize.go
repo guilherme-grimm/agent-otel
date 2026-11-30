@@ -65,8 +65,9 @@ func (Normalizer) Normalize(raw []byte, received time.Time) (event.Event, error)
 		Failed:    p.HookEventName == "PostToolUseFailure",
 		Time:      received,
 	}
-	if p.DurationMS != nil && *p.DurationMS > 0 {
+	if p.DurationMS != nil && *p.DurationMS >= 0 {
 		e.Duration = time.Duration(*p.DurationMS * float64(time.Millisecond))
+		e.Measured = true
 	}
 	if err := event.Validate(e); err != nil {
 		return event.Event{}, fmt.Errorf("%w: %w", event.ErrMalformed, err)

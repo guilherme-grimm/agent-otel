@@ -38,8 +38,10 @@ type Event struct {
 	ToolName  string
 	// Failed reports a tool that ended in error, when the harness says so.
 	Failed bool
-	// Duration is the harness-measured duration, when reported (tool end).
+	// Duration is the harness-measured duration; Measured says whether the
+	// harness reported one (zero is a valid measurement).
 	Duration time.Duration
+	Measured bool
 	// Time is when the sidecar received the event.
 	Time time.Time
 }

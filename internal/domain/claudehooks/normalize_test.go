@@ -48,7 +48,7 @@ func TestNormalize(t *testing.T) {
 			want: event.Event{
 				Kind: event.KindToolEnd, Harness: "claude-code", SessionID: "s1", TurnID: "p1",
 				AgentID: "a1", AgentType: "general-purpose", ToolUseID: "toolu_2", ToolName: "Read",
-				Duration: 4500 * time.Microsecond, Time: _now,
+				Duration: 4500 * time.Microsecond, Measured: true, Time: _now,
 			},
 		},
 		{
@@ -83,9 +83,19 @@ func TestNormalize(t *testing.T) {
 			want:    event.Event{Kind: event.KindSubagentEnd, Harness: "claude-code", SessionID: "s1", AgentID: "a1", Time: _now},
 		},
 		{
-			name:    "session start and end",
+			name:    "measured zero duration",
+			payload: `{"session_id":"s1","hook_event_name":"PostToolUse","tool_use_id":"t","duration_ms":0}`,
+			want:    event.Event{Kind: event.KindToolEnd, Harness: "claude-code", SessionID: "s1", ToolUseID: "t", Measured: true, Time: _now},
+		},
+		{
+			name:    "session start",
 			payload: `{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}`,
 			want:    event.Event{Kind: event.KindSessionStart, Harness: "claude-code", SessionID: "s1", Time: _now},
+		},
+		{
+			name:    "session end",
+			payload: `{"session_id":"s1","prompt_id":"p1","hook_event_name":"SessionEnd","reason":"other"}`,
+			want:    event.Event{Kind: event.KindSessionEnd, Harness: "claude-code", SessionID: "s1", TurnID: "p1", Time: _now},
 		},
 		{
 			name:    "untracked event is ignored",

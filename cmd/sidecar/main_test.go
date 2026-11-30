@@ -151,6 +151,7 @@ func TestHookSubcommand(t *testing.T) {
 		{name: "forwards to claude-code by default", args: []string{"hook"}, sidecarUp: true, wantPath: "/hooks/claude-code", wantPayload: `{"hook_event_name":"Stop"}`},
 		{name: "explicit harness", args: []string{"hook", "codex"}, sidecarUp: true, wantPath: "/hooks/codex", wantPayload: `{"hook_event_name":"Stop"}`},
 		{name: "sidecar down still exits cleanly", args: []string{"hook"}},
+		{name: "invalid harness name is dropped", args: []string{"hook", "../anthropic/v1/messages"}, sidecarUp: true},
 	}
 
 	for _, tt := range tests {
@@ -181,9 +182,39 @@ func TestHookSubcommand(t *testing.T) {
 			assert.Equal(t, 0, code, "a hook must never fail the agent")
 			assert.Empty(t, stdout.String(), "hook stdout can be fed back to the model")
 			assert.Empty(t, stderr.String())
-			if tt.sidecarUp {
+			if tt.wantPath != "" {
 				assert.Equal(t, tt.wantPath+" "+tt.wantPayload, <-got)
+			} else {
+				assert.Empty(t, got, "nothing may be sent")
 			}
 		})
 	}
+}
+
+// blockingReader never returns, like a harness that keeps stdin open.
+type blockingReader struct{ release chan struct{} }
+
+func (b blockingReader) Read([]byte) (int, error) {
+	<-b.release
+	return 0, io.EOF
+}
+
+func TestHookNeverBlocksOnStdin(t *testing.T) {
+	t.Parallel()
+
+	release := make(chan struct{})
+	defer close(release)
+	env := func(k string) (string, bool) {
+		if k == "AGENT_OTEL_HOOK_TIMEOUT" {
+			return "50ms", true
+		}
+		return "", false
+	}
+	var stdout, stderr bytes.Buffer
+	start := time.Now()
+
+	code := run([]string{"hook"}, env, blockingReader{release: release}, &stdout, &stderr)
+
+	assert.Equal(t, 0, code)
+	assert.Less(t, time.Since(start), time.Second)
 }
