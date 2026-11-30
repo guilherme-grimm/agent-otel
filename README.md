@@ -7,30 +7,31 @@ into traces, metrics and logs for your LGTM stack — bring your own harness.
 
 ## Quick start
 
-Local stack (sidecar + Grafana LGTM), then browse traces in Grafana → Explore → Tempo:
-
 ```sh
-make up                      # sidecar on :4820, Grafana on :3000
-ANTHROPIC_BASE_URL=http://127.0.0.1:4820/anthropic claude
-make down
+make up                                  # sidecar on :4820, Grafana on :3000
+make build && ./bin/agent-otel setup claude-code
+claude                                   # use Claude Code as usual
+open http://localhost:3000               # Explore → Tempo / Prometheus
 ```
 
-Or run the binary against your own collector:
+`setup claude-code` points Claude Code at the proxy (`ANTHROPIC_BASE_URL`) and
+registers `agent-otel hook` for the lifecycle hooks. It edits settings
+surgically, is idempotent, backs the file up first, and checks the sidecar is
+reachable.
 
-```sh
-make build
-./bin/agent-otel serve
-curl localhost:4820/healthz
+| Flag | Default | |
+|---|---|---|
+| `--scope` | `user` | `user` (`~/.claude/settings.json`), `project` (`.claude/settings.json`), `local` (`.claude/settings.local.json`) |
+| `--uninstall` | | remove exactly what setup added |
+| `--no-proxy` | | hooks only; leave `ANTHROPIC_BASE_URL` alone |
+| `--force` | | replace an existing `ANTHROPIC_BASE_URL` (then set `AGENT_OTEL_ANTHROPIC_UPSTREAM` to it) |
+| `--dry-run` | | print the changes without writing |
 
-# point Claude Code at the proxy
-ANTHROPIC_BASE_URL=http://127.0.0.1:4820/anthropic claude
-```
+The hook client never prints and always exits 0 within
+`AGENT_OTEL_HOOK_TIMEOUT`, so a stopped sidecar never blocks the agent.
 
-Tool spans come from harness hooks. Until `agent-otel setup claude-code`
-lands (#9), add `agent-otel hook` as a command hook for `PreToolUse`,
-`PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `Stop`,
-`SubagentStart` and `SubagentStop` in Claude Code's settings. The hook client never prints and
-always exits 0 within `AGENT_OTEL_HOOK_TIMEOUT`.
+Without Docker, run the binary against your own collector:
+`AGENT_OTEL_OTLP_ENDPOINT=http://collector:4318 ./bin/agent-otel serve`.
 
 ## Configuration
 

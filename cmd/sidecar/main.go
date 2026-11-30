@@ -56,6 +56,13 @@ func run(args []string, lookup config.LookupFunc, stdin io.Reader, stdout, stder
 	case "hook":
 		runHook(args[1:], lookup, stdin)
 		return 0
+	case "setup":
+		env, err := realSetupEnv()
+		if err != nil {
+			fmt.Fprintf(stderr, "%s: %v\n", buildinfo.Name, err)
+			return 1
+		}
+		return runSetup(args[1:], lookup, env, stdout, stderr)
 	case "serve":
 		if err := serve(lookup, stderr); err != nil {
 			fmt.Fprintf(stderr, "%s: %v\n", buildinfo.Name, err)
@@ -69,7 +76,7 @@ func run(args []string, lookup config.LookupFunc, stdin io.Reader, stdout, stder
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintf(w, "usage: %s <serve|hook [harness]|version>\n", buildinfo.Name)
+	fmt.Fprintf(w, "usage: %s <serve|setup claude-code|hook [harness]|version>\n", buildinfo.Name)
 }
 
 // runHook forwards one hook payload from stdin to the sidecar. It runs on
