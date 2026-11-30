@@ -24,10 +24,10 @@ func TestEnvironmentSamplerCannotSplitTurnTrees(t *testing.T) {
 	tr := otelexport.NewTracing(exp, otelexport.WithSyncExport())
 
 	root := span.Ref{TraceID: _trace, SpanID: _root}
-	otelexport.NewRunRecorder(tr).RecordRun(t.Context(), agentrun.Run{
+	otelexport.NewRunRecorder(tr, nil).RecordRun(t.Context(), agentrun.Run{
 		Kind: agentrun.KindTurn, Ref: root, Harness: "claude-code", Start: _start, End: _start,
 	})
-	otelexport.NewToolRecorder(tr).RecordTool(t.Context(), tool.Call{
+	otelexport.NewToolRecorder(tr, nil).RecordTool(t.Context(), tool.Call{
 		Ref:     span.Ref{TraceID: _trace, SpanID: _child, ParentID: _root},
 		Harness: "claude-code", ID: "t", Start: _start, End: _start, Outcome: tool.OutcomeOK,
 	})

@@ -85,6 +85,26 @@ invoke_agent claude-code               8.4s
   chat claude-haiku-5-5                2.5s
 ```
 
+### Metrics
+
+Exported over OTLP alongside the spans, with exemplars pointing at the span
+behind each measurement. Labels are a closed, low-cardinality set (the harness
+is `service.name`; session, turn and tool ids never become labels).
+
+| Metric | Type | Labels |
+|---|---|---|
+| `gen_ai.client.token.usage` | histogram `{token}` | `gen_ai.token.type` (input incl. cache, output), model |
+| `gen_ai.client.operation.duration` | histogram `s` | model, `error.type` on failure |
+| `gen_ai.client.operation.time_to_first_chunk` | histogram `s` | model |
+| `agent.llm.cache.tokens` | counter | `agent.cache.op` = read, creation |
+| `agent.llm.reasoning.tokens` | counter | model |
+| `agent.turns` / `agent.turn.duration` | counter / histogram `s` | `agent.outcome` = completed, interrupted |
+| `agent.subagent.runs` / `agent.subagent.duration` | counter / histogram `s` | `gen_ai.agent.name`, `agent.outcome` |
+| `agent.llm.errors` | counter | `error.type`, model |
+| `agent.subagent.spawns` | counter (at spawn) | `gen_ai.agent.name` |
+| `agent.tool.calls` / `agent.tool.duration` | counter / histogram `s` | `gen_ai.tool.name`, `agent.outcome` = ok, error, denied, unknown |
+| `agent.tool.denials` | counter | `gen_ai.tool.name` |
+
 ## Development
 
 ```sh

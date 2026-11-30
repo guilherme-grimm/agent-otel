@@ -16,13 +16,23 @@ const _interrupted = "interrupted"
 // RunRecorder exports agent runs (turns and subagents) as invoke_agent spans.
 type RunRecorder struct {
 	tracing *Tracing
+	metrics *Metrics
 }
 
 var _ agentrun.Recorder = (*RunRecorder)(nil)
 
-// NewRunRecorder returns a recorder exporting through tracing.
-func NewRunRecorder(tracing *Tracing) *RunRecorder {
-	return &RunRecorder{tracing: tracing}
+// NewRunRecorder returns a recorder exporting spans through tracing and,
+// when metrics is non-nil, measurements with the span as exemplar.
+func NewRunRecorder(tracing *Tracing, metrics *Metrics) *RunRecorder {
+	return &RunRecorder{tracing: tracing, metrics: metrics}
+}
+
+// RunStarted implements agentrun.Recorder. The span itself is exported
+// when the run ends; starts only feed metrics.
+func (r *RunRecorder) RunStarted(ctx context.Context, run agentrun.Run) {
+	if r.metrics != nil {
+		r.metrics.recordRunStart(ctx, run)
+	}
 }
 
 // RecordRun implements agentrun.Recorder.
@@ -38,7 +48,10 @@ func (r *RunRecorder) RecordRun(ctx context.Context, run agentrun.Run) {
 		trace.WithAttributes(runAttributes(run)...),
 		trace.WithLinks(links...),
 	)
-	_, span := r.tracing.Tracer(run.Harness).Start(ctx, "invoke_agent "+agentName(run), opts...)
+	ctx, span := r.tracing.Tracer(run.Harness).Start(ctx, "invoke_agent "+agentName(run), opts...)
+	if r.metrics != nil {
+		r.metrics.recordRun(ctx, run)
+	}
 	if run.Interrupted {
 		span.SetStatus(codes.Error, _interrupted)
 	}

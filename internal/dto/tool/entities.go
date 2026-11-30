@@ -14,6 +14,9 @@ type Outcome string
 const (
 	OutcomeOK    Outcome = "ok"
 	OutcomeError Outcome = "error"
+	// OutcomeDenied: the tool never ran; the harness reported an error
+	// result without any end hook, which is how permission denials look.
+	OutcomeDenied Outcome = "denied"
 	// OutcomeUnknown: the tool never reported an end, e.g. the turn ended
 	// first. Not an error: a denied tool looks the same to hooks.
 	OutcomeUnknown Outcome = "unknown"

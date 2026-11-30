@@ -17,13 +17,15 @@ const _firstChunkEvent = "gen_ai.first_chunk"
 // CallRecorder exports each model call as a GenAI client span.
 type CallRecorder struct {
 	tracing *Tracing
+	metrics *Metrics
 }
 
 var _ llm.Recorder = (*CallRecorder)(nil)
 
-// NewCallRecorder returns a recorder exporting through tracing.
-func NewCallRecorder(tracing *Tracing) *CallRecorder {
-	return &CallRecorder{tracing: tracing}
+// NewCallRecorder returns a recorder exporting spans through tracing and,
+// when metrics is non-nil, measurements with the span as exemplar.
+func NewCallRecorder(tracing *Tracing, metrics *Metrics) *CallRecorder {
+	return &CallRecorder{tracing: tracing, metrics: metrics}
 }
 
 // RecordCall implements llm.Recorder.
@@ -34,7 +36,10 @@ func (r *CallRecorder) RecordCall(ctx context.Context, c llm.Call) {
 		trace.WithTimestamp(c.Start),
 		trace.WithAttributes(callAttributes(c)...),
 	)
-	_, span := r.tracing.Tracer(c.Harness).Start(ctx, spanName(c), opts...)
+	ctx, span := r.tracing.Tracer(c.Harness).Start(ctx, spanName(c), opts...)
+	if r.metrics != nil {
+		r.metrics.recordCall(ctx, c)
+	}
 	if !c.FirstChunk.IsZero() {
 		span.AddEvent(_firstChunkEvent, trace.WithTimestamp(c.FirstChunk))
 	}

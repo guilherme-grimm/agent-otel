@@ -27,16 +27,23 @@ func at(ms int) time.Time { return _t0.Add(time.Duration(ms) * time.Millisecond)
 
 // sink records every placed span with a readable name.
 type sink struct {
-	mu    sync.Mutex
-	spans []placed
-	runs  []agentrun.Run
-	tools []tool.Call
-	calls []llm.Call
+	mu      sync.Mutex
+	started []agentrun.Run
+	spans   []placed
+	runs    []agentrun.Run
+	tools   []tool.Call
+	calls   []llm.Call
 }
 
 type placed struct {
 	name string
 	ref  span.Ref
+}
+
+func (s *sink) RunStarted(_ context.Context, r agentrun.Run) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.started = append(s.started, r)
 }
 
 func (s *sink) RecordRun(_ context.Context, r agentrun.Run) {
@@ -190,7 +197,7 @@ var _spikeTree = []string{
 	"turn > chat msg_4",
 	"turn > chat msg_5",
 	"turn > tool Agent ok",
-	"turn > tool Bash error",
+	"turn > tool Bash denied",
 }
 
 // chronological interleaves calls into hooks by time; late delivers every
@@ -265,7 +272,7 @@ func TestDeniedToolClosedByProxyResult(t *testing.T) {
 			bash = tc
 		}
 	}
-	assert.Equal(t, tool.OutcomeError, bash.Outcome)
+	assert.Equal(t, tool.OutcomeDenied, bash.Outcome, "an error result without an end hook is a denial")
 	assert.Equal(t, at(5600), bash.Start)
 	assert.Equal(t, at(5650), bash.End, "closed when the next request reported its result")
 }
@@ -614,4 +621,22 @@ func TestReviewRegressions(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestRunStartsAreReportedWhenTheyHappen(t *testing.T) {
+	t.Parallel()
+
+	s := &sink{}
+	hooks, _ := spikeScenario()
+
+	play(t, newCorrelator(s), hooks[:3]) // turn start, Agent tool start, subagent start
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	require.Len(t, s.started, 2)
+	assert.Equal(t, agentrun.KindTurn, s.started[0].Kind)
+	assert.Equal(t, agentrun.KindSubagent, s.started[1].Kind)
+	assert.Equal(t, "general-purpose", s.started[1].AgentType)
+	assert.True(t, s.started[1].End.IsZero())
+	assert.Empty(t, s.runs, "nothing has ended yet")
 }

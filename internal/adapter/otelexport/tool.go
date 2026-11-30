@@ -11,18 +11,23 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/dto/tool"
 )
 
-const _toolErrorType = "tool_error"
+const (
+	_toolErrorType  = "tool_error"
+	_toolDeniedType = "tool_denied"
+)
 
 // ToolRecorder exports each completed tool call as an execute_tool span.
 type ToolRecorder struct {
 	tracing *Tracing
+	metrics *Metrics
 }
 
 var _ tool.Recorder = (*ToolRecorder)(nil)
 
-// NewToolRecorder returns a recorder exporting through tracing.
-func NewToolRecorder(tracing *Tracing) *ToolRecorder {
-	return &ToolRecorder{tracing: tracing}
+// NewToolRecorder returns a recorder exporting spans through tracing and,
+// when metrics is non-nil, measurements with the span as exemplar.
+func NewToolRecorder(tracing *Tracing, metrics *Metrics) *ToolRecorder {
+	return &ToolRecorder{tracing: tracing, metrics: metrics}
 }
 
 // RecordTool implements tool.Recorder.
@@ -33,11 +38,25 @@ func (r *ToolRecorder) RecordTool(ctx context.Context, c tool.Call) {
 		trace.WithTimestamp(c.Start),
 		trace.WithAttributes(toolAttributes(c)...),
 	)
-	_, span := r.tracing.Tracer(c.Harness).Start(ctx, toolSpanName(c), opts...)
-	if c.Outcome == tool.OutcomeError {
-		span.SetStatus(codes.Error, _toolErrorType)
+	ctx, span := r.tracing.Tracer(c.Harness).Start(ctx, toolSpanName(c), opts...)
+	if r.metrics != nil {
+		r.metrics.recordTool(ctx, c)
+	}
+	if et := toolErrorType(c.Outcome); et != "" {
+		span.SetStatus(codes.Error, et)
 	}
 	span.End(trace.WithTimestamp(c.End))
+}
+
+func toolErrorType(o tool.Outcome) string {
+	switch o {
+	case tool.OutcomeError:
+		return _toolErrorType
+	case tool.OutcomeDenied:
+		return _toolDeniedType
+	case tool.OutcomeOK, tool.OutcomeUnknown:
+	}
+	return ""
 }
 
 func toolSpanName(c tool.Call) string {
@@ -64,7 +83,7 @@ func toolAttributes(c tool.Call) []attribute.KeyValue {
 		{c.TurnID != "", attrTurnID.String(c.TurnID)},
 		{c.AgentID != "", semconv.GenAIAgentID(c.AgentID)},
 		{c.AgentType != "", semconv.GenAIAgentName(c.AgentType)},
-		{c.Outcome == tool.OutcomeError, semconv.ErrorTypeKey.String(_toolErrorType)},
+		{toolErrorType(c.Outcome) != "", semconv.ErrorTypeKey.String(toolErrorType(c.Outcome))},
 	}
 	for _, o := range optional {
 		if o.ok {

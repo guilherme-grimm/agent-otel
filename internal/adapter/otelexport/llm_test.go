@@ -161,7 +161,7 @@ func TestRecordCall(t *testing.T) {
 			exp := &recordingExporter{}
 			tracing := otelexport.NewTracing(exp, otelexport.WithSyncExport())
 
-			otelexport.NewCallRecorder(tracing).RecordCall(t.Context(), tt.call)
+			otelexport.NewCallRecorder(tracing, nil).RecordCall(t.Context(), tt.call)
 
 			spans := exp.got()
 			require.Len(t, spans, 1)
@@ -198,7 +198,7 @@ func TestFirstChunkEventTimestamp(t *testing.T) {
 	tracing := otelexport.NewTracing(exp, otelexport.WithSyncExport())
 	c := successCall()
 
-	otelexport.NewCallRecorder(tracing).RecordCall(t.Context(), c)
+	otelexport.NewCallRecorder(tracing, nil).RecordCall(t.Context(), c)
 
 	spans := exp.got()
 	require.Len(t, spans, 1)
@@ -214,7 +214,7 @@ func TestShutdownFlushesBatchesAndIsIdempotent(t *testing.T) {
 	// Batching with a timer that cannot fire during the test.
 	tracing := otelexport.NewTracing(exp, otelexport.WithBatchOptions(
 		sdktrace.WithBatchTimeout(time.Hour), sdktrace.WithMaxExportBatchSize(1000)))
-	rec := otelexport.NewCallRecorder(tracing)
+	rec := otelexport.NewCallRecorder(tracing, nil)
 	a := successCall()
 	b := successCall()
 	b.Harness = "codex"

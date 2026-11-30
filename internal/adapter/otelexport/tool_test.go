@@ -60,6 +60,16 @@ func TestRecordTool(t *testing.T) {
 			wantAbsent: []attribute.Key{semconv.GenAIToolNameKey, semconv.GenAIAgentIDKey, "agent.turn.id"},
 			wantStatus: codes.Error,
 		},
+		{
+			name:     "denied tool call",
+			call:     tool.Call{Harness: "claude-code", ID: "toolu_3", Name: "Bash", Start: _start, End: _start, Outcome: tool.OutcomeDenied},
+			wantName: "execute_tool Bash",
+			wantAttrs: map[attribute.Key]attribute.Value{
+				semconv.ErrorTypeKey: attribute.StringValue("tool_denied"),
+				"agent.tool.outcome": attribute.StringValue("denied"),
+			},
+			wantStatus: codes.Error,
+		},
 	}
 
 	for _, tt := range tests {
@@ -69,7 +79,7 @@ func TestRecordTool(t *testing.T) {
 			exp := &recordingExporter{}
 			tracing := otelexport.NewTracing(exp, otelexport.WithSyncExport())
 
-			otelexport.NewToolRecorder(tracing).RecordTool(t.Context(), tt.call)
+			otelexport.NewToolRecorder(tracing, nil).RecordTool(t.Context(), tt.call)
 
 			spans := exp.got()
 			require.Len(t, spans, 1)

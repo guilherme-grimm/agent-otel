@@ -124,9 +124,9 @@ func TestShutdownFlushesTelemetryEvenWhenStreamsOutlastTheBudget(t *testing.T) {
 
 			exp := &countingExporter{}
 			tracing := otelexport.NewTracing(exp, otelexport.WithBatchOptions(sdktrace.WithBatchTimeout(time.Hour)))
-			otelexport.NewCallRecorder(tracing).RecordCall(t.Context(), llm.Call{Harness: "claude-code"})
+			otelexport.NewCallRecorder(tracing, nil).RecordCall(t.Context(), llm.Call{Harness: "claude-code"})
 
-			err = shutdown(t.Context(), 200*time.Millisecond, srv, errc, nil, tracing)
+			err = shutdown(t.Context(), 200*time.Millisecond, srv, errc, nil, tracing, otelexport.NewMetrics(nil))
 
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
