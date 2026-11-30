@@ -24,7 +24,8 @@ func Detect(h http.Header) (name, version string) {
 	if n, ok := _userAgents[product]; ok {
 		return n, ver
 	}
-	if h.Get("X-Claude-Code-Session-Id") != "" {
+	// Weaker signals, used when the User-Agent was rewritten.
+	if h.Get("X-Claude-Code-Session-Id") != "" || h.Get("X-App") == "cli" {
 		return ClaudeCode, ""
 	}
 	return Unknown, ""

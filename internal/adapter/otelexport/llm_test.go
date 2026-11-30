@@ -135,7 +135,7 @@ func TestRecordCall(t *testing.T) {
 				semconv.ErrorTypeKey: attribute.StringValue("transport"),
 			},
 			wantAbsent: []attribute.Key{
-				semconv.GenAIUsageInputTokensKey, semconv.HTTPResponseStatusCodeKey,
+				semconv.GenAIUsageInputTokensKey, semconv.HTTPResponseStatusCodeKey, semconv.GenAIRequestStreamKey,
 				semconv.GenAIResponseTimeToFirstChunkKey, semconv.GenAIAgentIDKey, semconv.SessionIDKey,
 			},
 			wantStatus:  codes.Error,
@@ -185,6 +185,8 @@ func TestRecordCall(t *testing.T) {
 			require.True(t, ok)
 			assert.Equal(t, tt.wantService, svc.AsString())
 			assert.Equal(t, semconv.SchemaURL, s.Resource().SchemaURL())
+			assert.Equal(t, semconv.SchemaURL, s.InstrumentationScope().SchemaURL,
+				"span attributes follow the pinned schema, so the scope must say so")
 		})
 	}
 }
@@ -209,7 +211,9 @@ func TestShutdownFlushesBatchesAndIsIdempotent(t *testing.T) {
 	t.Parallel()
 
 	exp := &recordingExporter{}
-	tracing := otelexport.NewTracing(exp) // batching
+	// Batching with a timer that cannot fire during the test.
+	tracing := otelexport.NewTracing(exp, otelexport.WithBatchOptions(
+		sdktrace.WithBatchTimeout(time.Hour), sdktrace.WithMaxExportBatchSize(1000)))
 	rec := otelexport.NewCallRecorder(tracing)
 	a := successCall()
 	b := successCall()

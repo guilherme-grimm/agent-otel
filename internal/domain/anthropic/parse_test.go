@@ -155,7 +155,7 @@ func TestParse(t *testing.T) {
 			want: func(c *llm.Call) {
 				c.ResponseID = "msg_011ChZh5NfBy33uFC4BXU53U"
 				c.ResponseModel = "claude-haiku-5-5"
-				c.Usage = llm.Usage{InputTokens: 2, OutputTokens: 356, CacheCreationTokens: 29376, ReasoningTokens: 150}
+				c.Usage = llm.Usage{InputTokens: 2 + 29376, OutputTokens: 356, CacheCreationTokens: 29376, ReasoningTokens: 150}
 				c.FinishReasons = []string{"tool_use"}
 				c.ToolUses = []llm.ToolUse{{ID: "toolu_011f7dWx3KammVzL3uX511Nw", Name: "Agent"}}
 				c.FirstChunk = _t1.Add(10 * time.Millisecond) // first delta at byte 751
@@ -167,7 +167,7 @@ func TestParse(t *testing.T) {
 			want: func(c *llm.Call) {
 				c.ResponseID = "msg_011ChZh5nrF6bqgg2hAmxHad"
 				c.ResponseModel = "claude-haiku-5-5"
-				c.Usage = llm.Usage{InputTokens: 2, OutputTokens: 184, CacheReadTokens: 30159, CacheCreationTokens: 100, ReasoningTokens: 122}
+				c.Usage = llm.Usage{InputTokens: 2 + 30159 + 100, OutputTokens: 184, CacheReadTokens: 30159, CacheCreationTokens: 100, ReasoningTokens: 122}
 				c.FinishReasons = []string{"end_turn"}
 				c.FirstChunk = _t1.Add(10 * time.Millisecond)
 			},
@@ -185,7 +185,7 @@ func TestParse(t *testing.T) {
 			want: func(c *llm.Call) {
 				c.ResponseID = "msg_011ChZh5nrF6bqgg2hAmxHad"
 				c.ResponseModel = "claude-haiku-5-5"
-				c.Usage = llm.Usage{InputTokens: 2, OutputTokens: 184, CacheReadTokens: 30159, CacheCreationTokens: 100, ReasoningTokens: 122}
+				c.Usage = llm.Usage{InputTokens: 2 + 30159 + 100, OutputTokens: 184, CacheReadTokens: 30159, CacheCreationTokens: 100, ReasoningTokens: 122}
 				c.FinishReasons = []string{"end_turn"}
 				c.FirstChunk = eventTime(firstDeltaEvent(endTurn))
 			},
@@ -208,7 +208,7 @@ func TestParse(t *testing.T) {
 				c.AgentID = "agent-7"
 				c.ResponseID = "msg_011ChZh5nrF6bqgg2hAmxHad"
 				c.ResponseModel = "claude-haiku-5-5"
-				c.Usage = llm.Usage{InputTokens: 2, OutputTokens: 184, CacheReadTokens: 30159, CacheCreationTokens: 100, ReasoningTokens: 122}
+				c.Usage = llm.Usage{InputTokens: 2 + 30159 + 100, OutputTokens: 184, CacheReadTokens: 30159, CacheCreationTokens: 100, ReasoningTokens: 122}
 				c.FinishReasons = []string{"end_turn"}
 				c.FirstChunk = _t1.Add(10 * time.Millisecond)
 				c.ToolResults = []llm.ToolResult{{ID: "t1"}, {ID: "t2", IsError: true}}
@@ -235,9 +235,9 @@ func TestParse(t *testing.T) {
 			want: func(c *llm.Call) {
 				c.ResponseID = "msg_011ChZh5nrF6bqgg2hAmxHad"
 				c.ResponseModel = "claude-haiku-5-5"
-				c.Usage = llm.Usage{InputTokens: 2, OutputTokens: 3, CacheReadTokens: 30159, CacheCreationTokens: 100}
+				c.Usage = llm.Usage{InputTokens: 2 + 30159 + 100, OutputTokens: 3, CacheReadTokens: 30159, CacheCreationTokens: 100}
 				c.FirstChunk = _t1.Add(10 * time.Millisecond)
-				c.ErrorType = "incomplete_stream"
+				c.ErrorType = "incomplete_response"
 			},
 		},
 		{
@@ -250,8 +250,48 @@ func TestParse(t *testing.T) {
 			want: func(c *llm.Call) {
 				c.ResponseID = "msg_011ChZh5nrF6bqgg2hAmxHad"
 				c.ResponseModel = "claude-haiku-5-5"
-				c.Usage = llm.Usage{InputTokens: 2, OutputTokens: 3, CacheReadTokens: 30159, CacheCreationTokens: 100}
+				c.Usage = llm.Usage{InputTokens: 2 + 30159 + 100, OutputTokens: 3, CacheReadTokens: 30159, CacheCreationTokens: 100}
 				c.FirstChunk = _t1.Add(10 * time.Millisecond)
+			},
+		},
+		{
+			name: "capture truncation does not hide a failed stream",
+			ex: func(*testing.T) exchange.Exchange {
+				ex := streamExchange(endTurn[:1500])
+				ex.ResponseTruncated = true
+				ex.Err = errors.New("connection reset")
+				return ex
+			},
+			want: func(c *llm.Call) {
+				c.ResponseID = "msg_011ChZh5nrF6bqgg2hAmxHad"
+				c.ResponseModel = "claude-haiku-5-5"
+				c.Usage = llm.Usage{InputTokens: 2 + 30159 + 100, OutputTokens: 3, CacheReadTokens: 30159, CacheCreationTokens: 100}
+				c.FirstChunk = _t1.Add(10 * time.Millisecond)
+				c.ErrorType = "incomplete_response"
+			},
+		},
+		{
+			name: "corrupt gzip stream is incomplete",
+			ex: func(*testing.T) exchange.Exchange {
+				ex := streamExchange([]byte{0x1f, 0x8b, 0x08})
+				ex.ResponseHeader.Set("Content-Encoding", "gzip")
+				return ex
+			},
+			want: func(c *llm.Call) { c.ErrorType = "incomplete_response" },
+		},
+		{
+			name: "non streaming body cut short is incomplete",
+			ex: func(*testing.T) exchange.Exchange {
+				ex := streamExchange(nil)
+				ex.RequestBody = []byte(`{"model":"claude-haiku-5-5","messages":[]}`)
+				ex.ResponseHeader = http.Header{"Content-Type": {"application/json"}}
+				ex.ResponseBody = []byte(`{"id":"msg_1","type":"message","mod`)
+				ex.Err = errors.New("unexpected EOF")
+				return ex
+			},
+			want: func(c *llm.Call) {
+				c.Stream = false
+				c.ErrorType = "incomplete_response"
 			},
 		},
 		{
@@ -263,7 +303,7 @@ func TestParse(t *testing.T) {
 			want: func(c *llm.Call) {
 				c.ResponseID = "msg_011ChZh5nrF6bqgg2hAmxHad"
 				c.ResponseModel = "claude-haiku-5-5"
-				c.Usage = llm.Usage{InputTokens: 2, OutputTokens: 3, CacheReadTokens: 30159, CacheCreationTokens: 100}
+				c.Usage = llm.Usage{InputTokens: 2 + 30159 + 100, OutputTokens: 3, CacheReadTokens: 30159, CacheCreationTokens: 100}
 				c.FirstChunk = _t1.Add(10 * time.Millisecond)
 				c.ErrorType = "overloaded_error"
 			},
@@ -326,7 +366,7 @@ func TestParse(t *testing.T) {
 				c.Stream = false
 				c.ResponseID = "msg_1"
 				c.ResponseModel = "claude-haiku-5-5-20261101"
-				c.Usage = llm.Usage{InputTokens: 10, OutputTokens: 5, CacheReadTokens: 7}
+				c.Usage = llm.Usage{InputTokens: 10 + 7, OutputTokens: 5, CacheReadTokens: 7}
 				c.FinishReasons = []string{"tool_use"}
 				c.ToolUses = []llm.ToolUse{{ID: "tu1", Name: "Bash"}}
 			},

@@ -54,13 +54,14 @@ func callAttributes(c llm.Call) []attribute.KeyValue {
 	attrs := []attribute.KeyValue{
 		semconv.GenAIOperationNameChat,
 		semconv.GenAIProviderNameKey.String(c.Provider),
-		semconv.GenAIRequestStream(c.Stream),
 		attrHarnessName.String(c.Harness),
 	}
 	optional := []struct {
 		ok bool
 		kv attribute.KeyValue
 	}{
+		// Semconv: set if and only if the request streams.
+		{c.Stream, semconv.GenAIRequestStream(true)},
 		{c.HarnessVersion != "", attrHarnessVersion.String(c.HarnessVersion)},
 		{c.RequestModel != "", semconv.GenAIRequestModel(c.RequestModel)},
 		{c.ResponseModel != "", semconv.GenAIResponseModel(c.ResponseModel)},

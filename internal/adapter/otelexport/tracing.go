@@ -41,6 +41,15 @@ func SetErrorLogger(logger *slog.Logger) {
 // TracingOption configures Tracing.
 type TracingOption func(*Tracing)
 
+// WithBatchOptions configures the batch span processor.
+func WithBatchOptions(opts ...sdktrace.BatchSpanProcessorOption) TracingOption {
+	return func(t *Tracing) {
+		t.newProcessor = func(e sdktrace.SpanExporter) sdktrace.SpanProcessor {
+			return sdktrace.NewBatchSpanProcessor(e, opts...)
+		}
+	}
+}
+
 // WithSyncExport exports each span as it ends instead of batching. For tests.
 func WithSyncExport() TracingOption {
 	return func(t *Tracing) {
@@ -93,7 +102,10 @@ func (t *Tracing) Tracer(service string) trace.Tracer {
 		)
 		t.providers[service] = p
 	}
-	return p.Tracer(buildinfo.Name, trace.WithInstrumentationVersion(buildinfo.Version))
+	return p.Tracer(buildinfo.Name,
+		trace.WithInstrumentationVersion(buildinfo.Version),
+		trace.WithSchemaURL(_schemaURL),
+	)
 }
 
 // Shutdown flushes every provider, then shuts the exporter down. It is

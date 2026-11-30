@@ -19,7 +19,7 @@ const (
 	_messagesPath = "/v1/messages"
 
 	_errTransport  = "transport"
-	_errIncomplete = "incomplete_stream"
+	_errIncomplete = "incomplete_response"
 )
 
 // Parse converts an exchange into a Call. It returns llm.ErrNotACall for
@@ -49,6 +49,9 @@ func Parse(ex exchange.Exchange) (llm.Call, error) {
 	default:
 		parseJSONResponse(&c, ex)
 	}
+	// Anthropic reports input_tokens without cached tokens; OTel semantics
+	// (and llm.Usage) count all of them.
+	c.Usage.InputTokens += c.Usage.CacheReadTokens + c.Usage.CacheCreationTokens
 	if c.ErrorType == "" && ex.Status >= http.StatusBadRequest {
 		c.ErrorType = "http_" + strconv.Itoa(ex.Status)
 	}
@@ -74,8 +77,8 @@ type contentBlock struct {
 }
 
 func parseRequest(c *llm.Call, ex exchange.Exchange) {
-	body, ok := decodeBody(ex.RequestBody, ex.RequestHeader)
-	if !ok {
+	body, res := decodeBody(ex.RequestBody, ex.RequestHeader)
+	if res != decodeOK {
 		return
 	}
 	var req request
@@ -194,8 +197,22 @@ type streamEvent struct {
 }
 
 func parseStream(c *llm.Call, ex exchange.Exchange) {
-	body, ok := decodeBody(ex.ResponseBody, ex.ResponseHeader)
-	if !ok {
+	// A capped capture explains a missing message_stop; a failed exchange
+	// does not get that excuse.
+	captureOnly := ex.ResponseTruncated && ex.Err == nil
+	failed := func() bool {
+		return c.ErrorType == "" && !captureOnly && ex.Status < http.StatusBadRequest
+	}
+
+	body, res := decodeBody(ex.ResponseBody, ex.ResponseHeader)
+	switch res {
+	case decodeOK:
+	case decodeCorrupt:
+		if failed() {
+			c.ErrorType = _errIncomplete
+		}
+		return
+	case decodeUnsupported:
 		return
 	}
 	st := streamState{call: c, chunks: ex.Chunks, body: body}
@@ -206,9 +223,7 @@ func parseStream(c *llm.Call, ex exchange.Exchange) {
 		}
 	}
 
-	// A stream that ended without message_stop failed, unless we merely
-	// stopped capturing it.
-	if !st.stopped && c.ErrorType == "" && !ex.ResponseTruncated && ex.Status < http.StatusBadRequest {
+	if !st.stopped && failed() {
 		c.ErrorType = _errIncomplete
 	}
 }
@@ -263,8 +278,8 @@ func (s *streamState) messageDelta(se streamEvent) {
 }
 
 func parseJSONResponse(c *llm.Call, ex exchange.Exchange) {
-	body, ok := decodeBody(ex.ResponseBody, ex.ResponseHeader)
-	if !ok {
+	body, res := decodeBody(ex.ResponseBody, ex.ResponseHeader)
+	if res != decodeOK {
 		return
 	}
 	var env struct {
@@ -273,6 +288,9 @@ func parseJSONResponse(c *llm.Call, ex exchange.Exchange) {
 		message
 	}
 	if json.Unmarshal(body.body, &env) != nil {
+		if ex.Err != nil && ex.Status < http.StatusBadRequest {
+			c.ErrorType = _errIncomplete
+		}
 		return
 	}
 	if env.Type == "error" {

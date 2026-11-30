@@ -30,6 +30,16 @@ func TestDetect(t *testing.T) {
 			wantName: harness.ClaudeCode,
 		},
 		{
+			name:     "claude code x-app header without user agent",
+			hdr:      http.Header{"X-App": {"cli"}},
+			wantName: harness.ClaudeCode,
+		},
+		{
+			name:     "other x-app value",
+			hdr:      http.Header{"X-App": {"web"}},
+			wantName: harness.Unknown,
+		},
+		{
 			name:     "bun default user agent",
 			hdr:      http.Header{"User-Agent": {"Bun/1.4.6"}},
 			wantName: harness.Unknown,

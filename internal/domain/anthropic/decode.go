@@ -43,27 +43,42 @@ func (d decoded) wireOffset(dec int) int {
 	return max(d.marks[i].wire-1, 0)
 }
 
-// decodeBody undoes Content-Encoding. ok is false for encodings we cannot
-// decode or corrupt data; callers then treat the body as unavailable.
-func decodeBody(body []byte, h http.Header) (decoded, bool) {
+// decodeResult tells a usable body apart from the two ways of not having one.
+type decodeResult int
+
+const (
+	decodeOK decodeResult = iota
+	// decodeUnsupported: an encoding we do not implement (e.g. br). Not a
+	// sign that anything went wrong with the exchange.
+	decodeUnsupported
+	// decodeCorrupt: a supported encoding whose data does not decode, such
+	// as a stream cut off inside the gzip header.
+	decodeCorrupt
+)
+
+// decodeBody undoes Content-Encoding.
+func decodeBody(body []byte, h http.Header) (decoded, decodeResult) {
 	src := &countingReader{r: bytes.NewReader(body)}
 	var r io.Reader
 	var err error
 	switch strings.ToLower(strings.TrimSpace(h.Get("Content-Encoding"))) {
 	case "", "identity":
-		return decoded{body: body}, true
+		return decoded{body: body}, decodeOK
 	case "gzip", "x-gzip":
 		r, err = gzip.NewReader(src)
 	case "deflate":
 		r, err = zlib.NewReader(src)
 	default:
-		return decoded{}, false
+		return decoded{}, decodeUnsupported
 	}
 	if err != nil {
-		return decoded{}, false
+		return decoded{}, decodeCorrupt
 	}
 	out, marks := readMarked(io.LimitReader(r, _maxDecoded), src)
-	return decoded{body: out, marks: marks}, len(out) > 0
+	if len(out) == 0 {
+		return decoded{}, decodeCorrupt
+	}
+	return decoded{body: out, marks: marks}, decodeOK
 }
 
 // readMarked drains r in small steps, recording how much input src had

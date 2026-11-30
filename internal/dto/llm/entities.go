@@ -12,6 +12,8 @@ const (
 
 // Usage is token accounting for one call. Zero means unknown or none.
 type Usage struct {
+	// InputTokens is the total prompt size, cached tokens included (OTel
+	// gen_ai.usage.input_tokens semantics), whatever the provider reports.
 	InputTokens         int64
 	OutputTokens        int64
 	CacheReadTokens     int64
@@ -65,6 +67,6 @@ type Call struct {
 	HTTPStatus int
 	// ErrorType is a low-cardinality failure class, empty on success:
 	// a provider error type (e.g. "overloaded_error"), "http_<status>",
-	// "transport", or "incomplete_stream".
+	// "transport", or "incomplete_response" (the body ended early).
 	ErrorType string
 }

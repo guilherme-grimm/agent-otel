@@ -109,11 +109,11 @@ func (c Config) Validate() error {
 	if c.ListenAddr == "" {
 		errs = append(errs, fmt.Errorf("%w: listen address is empty", ErrInvalid))
 	}
-	if c.OTLPEndpoint == "" {
-		errs = append(errs, fmt.Errorf("%w: OTLP endpoint is empty", ErrInvalid))
+	if _, err := ParseHTTPURL("OTLP endpoint", c.OTLPEndpoint); err != nil {
+		errs = append(errs, err)
 	}
 	if c.Features.Proxy {
-		if _, err := ParseUpstream(c.AnthropicUpstream); err != nil {
+		if _, err := ParseHTTPURL("anthropic upstream", c.AnthropicUpstream); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -126,16 +126,17 @@ func (c Config) Validate() error {
 	return errors.Join(errs...)
 }
 
-// ParseUpstream parses and checks an absolute http(s) upstream URL.
-func ParseUpstream(raw string) (*url.URL, error) {
+// ParseHTTPURL parses and checks an absolute http(s) URL; what names it in
+// errors.
+func ParseHTTPURL(what, raw string) (*url.URL, error) {
 	// Errors never echo raw: it may embed credentials (user:pass@host).
 	u, err := url.Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("%w: upstream is not a valid URL", ErrInvalid)
+		return nil, fmt.Errorf("%w: %s is not a valid URL", ErrInvalid, what)
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("%w: upstream %q must be an absolute http(s) URL",
-			ErrInvalid, u.Redacted())
+		return nil, fmt.Errorf("%w: %s %q must be an absolute http(s) URL",
+			ErrInvalid, what, u.Redacted())
 	}
 	return u, nil
 }

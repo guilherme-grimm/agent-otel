@@ -67,6 +67,16 @@ func TestLoad(t *testing.T) {
 			wantErrIs: config.ErrInvalid,
 		},
 		{
+			name:      "malformed otlp endpoint",
+			env:       map[string]string{"OTLP_ENDPOINT": "%"},
+			wantErrIs: config.ErrInvalid,
+		},
+		{
+			name:      "relative otlp endpoint",
+			env:       map[string]string{"OTLP_ENDPOINT": "localhost:4318"},
+			wantErrIs: config.ErrInvalid,
+		},
+		{
 			name:      "empty otlp endpoint",
 			env:       map[string]string{"OTLP_ENDPOINT": ""},
 			wantErrIs: config.ErrInvalid,

@@ -108,33 +108,46 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	case <-ctx.Done():
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.ShutdownTimeout)
-	defer cancel()
-	if err := shutdown(shutdownCtx, srv, errc, px, tracing); err != nil {
+	if err := shutdown(context.WithoutCancel(ctx), cfg.ShutdownTimeout, srv, errc, px, tracing); err != nil {
 		return err
 	}
 	logger.Info("stopped")
 	return nil
 }
 
-// shutdown stops accepting traffic, drains the proxy's observers, then
-// flushes telemetry, in that order so the last spans are not lost.
+// shutdown stops traffic, drains the proxy's observers, then flushes
+// telemetry, in that order so the last spans are not lost. Every phase runs
+// even if an earlier one failed, and the flush gets a reserved share of the
+// budget so a slow drain cannot leave it an expired context.
 func shutdown(
-	ctx context.Context, srv *http.Server, errc <-chan error, px *proxy.Handler, tracing *otelexport.Tracing,
+	parent context.Context, budget time.Duration,
+	srv *http.Server, errc <-chan error, px *proxy.Handler, tracing *otelexport.Tracing,
 ) error {
+	exportBudget := budget / 4
+	ctx, cancel := context.WithTimeout(parent, budget-exportBudget)
+	defer cancel()
+
+	var errs []error
 	if err := srv.Shutdown(ctx); err != nil {
-		return fmt.Errorf("shutdown: %w", err)
+		// Long-lived streams outlasted the budget: cut them, so their
+		// exchanges end (as failed) and still get observed.
+		errs = append(errs, fmt.Errorf("shutdown: %w", err))
+		if err := srv.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("close server: %w", err))
+		}
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("listen: %w", err)
+		errs = append(errs, fmt.Errorf("listen: %w", err))
 	}
-	var errs []error
 	if px != nil {
 		if err := px.Close(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("close proxy: %w", err))
 		}
 	}
-	if err := tracing.Shutdown(ctx); err != nil {
+
+	exportCtx, cancelExport := context.WithTimeout(parent, exportBudget)
+	defer cancelExport()
+	if err := tracing.Shutdown(exportCtx); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
@@ -146,7 +159,7 @@ func newProxy(
 	if !cfg.Features.Proxy {
 		return nil, nil //nolint:nilnil // a disabled feature has no handler and no error
 	}
-	upstream, err := config.ParseUpstream(cfg.AnthropicUpstream)
+	upstream, err := config.ParseHTTPURL("anthropic upstream", cfg.AnthropicUpstream)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic upstream: %w", err)
 	}
