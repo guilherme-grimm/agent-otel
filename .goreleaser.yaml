@@ -1,0 +1,34 @@
+version: 2
+
+project_name: agent-otel
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: sidecar
+    main: ./cmd/sidecar
+    binary: agent-otel
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X {{ .ModulePath }}/internal/buildinfo.Version={{ .Version }}
+      - -X {{ .ModulePath }}/internal/buildinfo.Commit={{ .ShortCommit }}
+      - -X {{ .ModulePath }}/internal/buildinfo.Date={{ .Date }}
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+  sort: asc

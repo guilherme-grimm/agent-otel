@@ -1,0 +1,49 @@
+# ADR 0001: Sidecar architecture
+
+- Status: accepted
+- Date: 2026-11-30
+
+## Context
+
+AI agent harnesses (Claude Code, Codex, Pi, …) should be observable like any
+other system: traces, metrics and logs in the OpenTelemetry standard, landing
+in an LGTM stack. Native harness telemetry, where it exists, emits metrics and
+events but no span tree of turn → tool → subagent.
+
+## Decisions
+
+1. **Ingestion = LLM API proxy + harness hooks.** The proxy (via
+   `*_BASE_URL`) sees every model call and works with any harness. Hooks give
+   exact tool timings. Setup scripts, runnable by agents themselves, configure
+   both in one step.
+2. **Correlation key = `tool_use_id`.** It appears in model responses (proxy)
+   and hook payloads, joining the two streams into one trace. Spike
+   pending per harness; fallback is session headers or a launch wrapper.
+3. **One trace per user turn**, `session.id` as attribute, span links between
+   turns. Subagents are `invoke_agent` child spans under the spawning tool span.
+4. **Long turns:** child spans export as they finish; with `PartialSpans`
+   enabled, open spans are flushed as partial spans every
+   `PARTIAL_SPAN_INTERVAL`; on crash/shutdown open spans close with status
+   `interrupted`.
+5. **Fail-open.** The proxy forwards raw traffic on any internal error; the
+   hook client uses short timeouts and drops events rather than block.
+   Streaming (SSE) is passed through unbuffered; telemetry is off the hot path.
+6. **Semantic conventions:** OTel GenAI semconv (pinned version), custom
+   `agent.*` only where semconv has no equivalent. No unbounded IDs on metric
+   labels; use exemplars.
+7. **Static feature flags.** Env vars read once at startup; change = redeploy.
+8. **Providers in v0:** Anthropic Messages, OpenAI Responses + Chat Completions.
+9. **Harness order:** Claude Code, then Pi and Codex. Codex with ChatGPT login
+   may not honor a custom base URL → hooks/native OTLP only there.
+10. **Out of v0:** cost tracking, hardened redaction (internal tool; basic
+    auth-header stripping and size caps only).
+
+## Code layout
+
+Hexagonal, enforced by `depguard` in `.golangci.yml`:
+
+- `internal/dto/` — contracts (entities, interfaces, errors). The spine.
+- `internal/domain/` — correlation, span building. Stdlib + dto only.
+- `internal/adapter/` — OTel exporters, upstream LLM clients.
+- `internal/handler/` — HTTP: proxy, hook receiver, health.
+- `cmd/sidecar/` — composition root only.
