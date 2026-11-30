@@ -1,0 +1,33 @@
+# Local stack: the sidecar plus Grafana's all-in-one LGTM image
+# (Grafana, Tempo, Loki, Mimir/Prometheus and an OTel Collector).
+#
+#   docker compose -f deploy/compose.yaml up --build
+#   ANTHROPIC_BASE_URL=http://127.0.0.1:4820/anthropic claude
+#   open http://localhost:3000  (Explore → Tempo)
+name: agent-otel
+
+services:
+  lgtm:
+    image: grafana/otel-lgtm:0.41.1
+    ports:
+      - "127.0.0.1:3000:3000" # Grafana
+      - "127.0.0.1:4317:4317" # OTLP gRPC
+      - "127.0.0.1:4318:4318" # OTLP HTTP
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  sidecar:
+    build:
+      context: ..
+    environment:
+      AGENT_OTEL_LISTEN_ADDR: 0.0.0.0:4820
+      AGENT_OTEL_OTLP_ENDPOINT: http://lgtm:4318
+      AGENT_OTEL_LOG_LEVEL: debug
+    ports:
+      - "127.0.0.1:4820:4820"
+    depends_on:
+      lgtm:
+        condition: service_healthy

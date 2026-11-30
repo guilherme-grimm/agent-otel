@@ -15,8 +15,11 @@ import (
 	"time"
 
 	"github.com/guilherme-grimm/agent-otel/internal/adapter/logobserver"
+	"github.com/guilherme-grimm/agent-otel/internal/adapter/otelexport"
 	"github.com/guilherme-grimm/agent-otel/internal/buildinfo"
 	"github.com/guilherme-grimm/agent-otel/internal/config"
+	"github.com/guilherme-grimm/agent-otel/internal/domain/anthropic"
+	"github.com/guilherme-grimm/agent-otel/internal/dto/exchange"
 	"github.com/guilherme-grimm/agent-otel/internal/handler/httpapi"
 	"github.com/guilherme-grimm/agent-otel/internal/handler/proxy"
 )
@@ -69,9 +72,19 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	otelexport.SetErrorLogger(logger)
+	spanExp, err := otelexport.NewOTLPTraceExporter(ctx, cfg.OTLPEndpoint)
+	if err != nil {
+		return err
+	}
+	tracing := otelexport.NewTracing(spanExp)
+
 	// Observers outlive the signal so queued exchanges drain on shutdown;
 	// Close bounds that with the shutdown timeout.
-	px, err := newProxy(context.WithoutCancel(ctx), cfg, logger)
+	px, err := newProxy(context.WithoutCancel(ctx), cfg, logger, exchange.Fanout(
+		logobserver.New(logger),
+		anthropic.NewObserver(otelexport.NewCallRecorder(tracing)),
+	))
 	if err != nil {
 		return err
 	}
@@ -97,22 +110,39 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.ShutdownTimeout)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("shutdown: %w", err)
-	}
-	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("listen: %w", err)
-	}
-	if px != nil {
-		if err := px.Close(shutdownCtx); err != nil {
-			return fmt.Errorf("close proxy: %w", err)
-		}
+	if err := shutdown(shutdownCtx, srv, errc, px, tracing); err != nil {
+		return err
 	}
 	logger.Info("stopped")
 	return nil
 }
 
-func newProxy(ctx context.Context, cfg config.Config, logger *slog.Logger) (*proxy.Handler, error) {
+// shutdown stops accepting traffic, drains the proxy's observers, then
+// flushes telemetry, in that order so the last spans are not lost.
+func shutdown(
+	ctx context.Context, srv *http.Server, errc <-chan error, px *proxy.Handler, tracing *otelexport.Tracing,
+) error {
+	if err := srv.Shutdown(ctx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("listen: %w", err)
+	}
+	var errs []error
+	if px != nil {
+		if err := px.Close(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("close proxy: %w", err))
+		}
+	}
+	if err := tracing.Shutdown(ctx); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+func newProxy(
+	ctx context.Context, cfg config.Config, logger *slog.Logger, obs exchange.Observer,
+) (*proxy.Handler, error) {
 	if !cfg.Features.Proxy {
 		return nil, nil //nolint:nilnil // a disabled feature has no handler and no error
 	}
@@ -120,7 +150,7 @@ func newProxy(ctx context.Context, cfg config.Config, logger *slog.Logger) (*pro
 	if err != nil {
 		return nil, fmt.Errorf("anthropic upstream: %w", err)
 	}
-	return proxy.New(ctx, upstream, logobserver.New(logger), proxy.WithLogger(logger)), nil
+	return proxy.New(ctx, upstream, obs, proxy.WithLogger(logger)), nil
 }
 
 func logStarted(logger *slog.Logger, cfg config.Config) {

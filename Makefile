@@ -10,7 +10,7 @@ LDFLAGS := -s -w \
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build run test cover lint fmt vuln tidy-check ci docker rename clean
+.PHONY: help build run test cover lint fmt vuln tidy-check ci docker up down rename clean
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -44,6 +44,12 @@ ci: tidy-check lint test vuln build ## Everything CI runs
 
 docker: ## Build the container image
 	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(BINARY):$(VERSION) .
+
+up: ## Start the local stack (sidecar + Grafana LGTM) on :4820 and :3000
+	docker compose -f deploy/compose.yaml up --build -d
+
+down: ## Stop the local stack
+	docker compose -f deploy/compose.yaml down
 
 rename: ## Rename the project: make rename NAME=new-name [MODULE_PATH=github.com/x/new-name]
 	@test -n "$(NAME)" || (echo "NAME is required" && exit 1)

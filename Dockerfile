@@ -1,13 +1,12 @@
-# syntax=docker/dockerfile:1
+# Works with both BuildKit and the legacy builder (no cache mounts).
 FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
+RUN go mod download
 COPY . .
 ARG VERSION=dev
 ARG COMMIT=none
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    MODULE="$(go list -m)" && \
+RUN MODULE="$(go list -m)" && \
     CGO_ENABLED=0 go build -trimpath \
       -ldflags "-s -w -X ${MODULE}/internal/buildinfo.Version=${VERSION} -X ${MODULE}/internal/buildinfo.Commit=${COMMIT}" \
       -o /out/sidecar ./cmd/sidecar
