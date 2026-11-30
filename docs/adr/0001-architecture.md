@@ -16,11 +16,14 @@ events but no span tree of turn → tool → subagent.
    `*_BASE_URL`) sees every model call and works with any harness. Hooks give
    exact tool timings. Setup scripts, runnable by agents themselves, configure
    both in one step.
-2. **Correlation key = `tool_use_id`.** It appears in model responses (proxy)
-   and hook payloads, joining the two streams into one trace. Spike
-   pending per harness; fallback is session headers or a launch wrapper.
-3. **One trace per user turn**, `session.id` as attribute, span links between
-   turns. Subagents are `invoke_agent` child spans under the spawning tool span.
+2. **Correlation keys: `session_id` → `prompt_id` → `agent_id` →
+   `tool_use_id`.** Verified for Claude Code in
+   [spike 0001](../spikes/0001-claude-code-correlation.md): session and agent
+   IDs arrive as request headers, and `tool_use_id` matches 1:1 across proxy and
+   hooks. Codex and Pi still pending.
+3. **One trace per user turn** (`prompt_id` for Claude Code), `session.id` as
+   attribute, span links between turns. Subagents are `invoke_agent` child
+   spans under the spawning tool span.
 4. **Long turns:** child spans export as they finish; with `PartialSpans`
    enabled, open spans are flushed as partial spans every
    `PARTIAL_SPAN_INTERVAL`; on crash/shutdown open spans close with status
