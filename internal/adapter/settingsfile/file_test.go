@@ -59,6 +59,28 @@ func TestWriteAtomic(t *testing.T) {
 	}
 }
 
+func TestBackupNeverOverwritesAnEarlierOne(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "settings.json")
+	require.NoError(t, os.WriteFile(path, []byte("v1"), 0o600))
+	at := time.Unix(1_700_000_000, 0)
+	first, err := settingsfile.Backup(path, at)
+	require.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(path, []byte("v2"), 0o600))
+	second, err := settingsfile.Backup(path, at)
+
+	require.NoError(t, err)
+	assert.NotEqual(t, first, second, "a colliding name gets a suffix, never clobbers")
+	got, err := os.ReadFile(first)
+	require.NoError(t, err)
+	assert.Equal(t, "v1", string(got))
+	got, err = os.ReadFile(second)
+	require.NoError(t, err)
+	assert.Equal(t, "v2", string(got))
+}
+
 func TestBackup(t *testing.T) {
 	t.Parallel()
 
@@ -87,7 +109,7 @@ func TestBackup(t *testing.T) {
 				assert.Empty(t, dst)
 				return
 			}
-			assert.Equal(t, path+".agent-otel-1700000000.bak", dst)
+			assert.Equal(t, path+".agent-otel-1700000000000000000.bak", dst)
 			got, err := os.ReadFile(dst)
 			require.NoError(t, err)
 			assert.Equal(t, tt.existing, string(got))

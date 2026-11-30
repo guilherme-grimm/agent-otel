@@ -26,7 +26,8 @@ func Read(path string) ([]byte, error) {
 }
 
 // Backup copies an existing file next to itself and returns the copy's
-// path, or "" when there was nothing to back up.
+// path, or "" when there was nothing to back up. It never overwrites an
+// earlier backup.
 func Backup(path string, now time.Time) (string, error) {
 	b, err := Read(path)
 	if err != nil || b == nil {
@@ -36,11 +37,42 @@ func Backup(path string, now time.Time) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("stat settings: %w", err)
 	}
-	dst := path + ".agent-otel-" + strconv.FormatInt(now.Unix(), 10) + ".bak"
-	if err := os.WriteFile(dst, b, info.Mode().Perm()); err != nil {
+	base := path + ".agent-otel-" + strconv.FormatInt(now.UnixNano(), 10)
+	f, dst, err := createUnique(base, ".bak", info.Mode().Perm())
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.Write(b); err != nil {
+		_ = f.Close()
 		return "", fmt.Errorf("write backup: %w", err)
 	}
+	if err := f.Close(); err != nil {
+		return "", fmt.Errorf("close backup: %w", err)
+	}
 	return dst, nil
+}
+
+// _maxBackupSuffix bounds the search for a free backup name.
+const _maxBackupSuffix = 100
+
+// createUnique creates base+ext, or base.N+ext for the first free N.
+func createUnique(base, ext string, mode fs.FileMode) (*os.File, string, error) {
+	for i := range _maxBackupSuffix {
+		name := base + ext
+		if i > 0 {
+			name = base + "." + strconv.Itoa(i) + ext
+		}
+		// The path is the user's own settings file, chosen via --scope.
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // see above
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return nil, "", fmt.Errorf("create backup: %w", err)
+		}
+		return f, name, nil
+	}
+	return nil, "", fmt.Errorf("create backup: no free name for %s", base+ext)
 }
 
 // WriteAtomic replaces path with data through a temporary file and a

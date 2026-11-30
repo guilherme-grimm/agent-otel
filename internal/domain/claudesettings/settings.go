@@ -11,12 +11,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 )
 
 // BaseURLVar is the environment variable Claude Code reads for the API base.
 const BaseURLVar = "ANTHROPIC_BASE_URL"
+
+// PreviousBaseURLVar keeps a base URL that --force replaced, so uninstall can
+// put it back.
+const PreviousBaseURLVar = "AGENT_OTEL_PREVIOUS_ANTHROPIC_BASE_URL"
 
 // Events are the hooks agent-otel listens to.
 var Events = []string{
@@ -82,6 +87,9 @@ func setBaseURL(doc *document, opts Options) (string, error) {
 	case cur != "" && !opts.Force:
 		return "", fmt.Errorf("%w (%s); rerun with --force to route it through agent-otel, then set AGENT_OTEL_ANTHROPIC_UPSTREAM=%s", ErrForeignBaseURL, cur, cur)
 	}
+	if cur != "" {
+		env[PreviousBaseURLVar] = cur
+	}
 	env[BaseURLVar] = opts.BaseURL
 	doc.set("env", env)
 	return fmt.Sprintf("env.%s = %s", BaseURLVar, opts.BaseURL), nil
@@ -95,7 +103,7 @@ func addHooks(doc *document, cmd string) ([]string, error) {
 	var changes []string
 	for _, ev := range Events {
 		groups, _ := hooks[ev].([]any)
-		if hasCommand(groups, cmd) {
+		if hasCatchAll(groups, cmd, _toolEvents[ev]) {
 			continue
 		}
 		group := map[string]any{"hooks": []any{map[string]any{"type": "command", "command": cmd}}}
@@ -111,21 +119,18 @@ func addHooks(doc *document, cmd string) ([]string, error) {
 	return changes, nil
 }
 
-// Uninstall removes what Install added: hook entries running hookCommand
-// (dropping groups and events left empty) and ANTHROPIC_BASE_URL when it
-// equals baseURL. Everything else is left alone.
+// Uninstall removes agent-otel's integration: every hook entry running
+// hookCommand, whoever added it (dropping groups and events left empty), and
+// ANTHROPIC_BASE_URL when it equals baseURL, restoring the value --force
+// replaced. Everything else is left alone.
 func Uninstall(settings []byte, baseURL, hookCommand string) (out []byte, changes []string, err error) {
 	doc, err := parse(settings)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	if env, envErr := doc.object("env"); envErr == nil {
-		if cur, _ := env[BaseURLVar].(string); cur != "" && cur == baseURL {
-			delete(env, BaseURLVar)
-			changes = append(changes, "env."+BaseURLVar+" removed")
-			doc.setOrDelete("env", env)
-		}
+	if change := removeBaseURL(doc, baseURL); change != "" {
+		changes = append(changes, change)
 	}
 
 	hooks, err := doc.object("hooks")
@@ -153,6 +158,42 @@ func Uninstall(settings []byte, baseURL, hookCommand string) (out []byte, change
 	slices.Sort(changes)
 	out, err = doc.marshal()
 	return out, changes, err
+}
+
+// hasCatchAll reports whether cmd already runs for every invocation of the
+// event: for tool events, only a group matching all tools counts.
+// removeBaseURL drops ANTHROPIC_BASE_URL when it is ours, restoring the
+// value a forced install replaced.
+func removeBaseURL(doc *document, baseURL string) string {
+	env, err := doc.object("env")
+	if err != nil {
+		return ""
+	}
+	if cur, _ := env[BaseURLVar].(string); cur == "" || cur != baseURL {
+		return ""
+	}
+	delete(env, BaseURLVar)
+	change := "env." + BaseURLVar + " removed"
+	if prev, _ := env[PreviousBaseURLVar].(string); prev != "" {
+		env[BaseURLVar] = prev
+		change = "env." + BaseURLVar + " restored to " + prev
+	}
+	delete(env, PreviousBaseURLVar)
+	doc.setOrDelete("env", env)
+	return change
+}
+
+func hasCatchAll(groups []any, cmd string, toolEvent bool) bool {
+	for _, g := range groups {
+		gm, _ := g.(map[string]any)
+		if m, _ := gm["matcher"].(string); toolEvent && m != "" && m != "*" {
+			continue
+		}
+		if hasCommand([]any{g}, cmd) {
+			return true
+		}
+	}
+	return false
 }
 
 func hasCommand(groups []any, cmd string) bool {
@@ -230,6 +271,9 @@ func parse(b []byte) (*document, error) {
 	if _, err := dec.Token(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%w: trailing data after the settings object", ErrInvalid)
+	}
 	return d, nil
 }
 
@@ -284,11 +328,19 @@ func (d *document) marshal() ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// QuoteCommand renders a binary path plus "hook" as a shell command,
-// quoting the path when it needs it.
+// QuoteCommand renders a binary path plus "hook" as a shell command. Paths
+// made only of characters no shell interprets stay bare; anything else is
+// single-quoted, so the path can never be read as shell syntax.
 func QuoteCommand(binary string) string {
-	if strings.ContainsAny(binary, " \t'\"$`\\") {
-		return "'" + strings.ReplaceAll(binary, "'", `'\''`) + "' hook"
+	safe := binary != ""
+	for _, r := range binary {
+		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+=:,@%", r) {
+			safe = false
+			break
+		}
 	}
-	return binary + " hook"
+	if safe {
+		return binary + " hook"
+	}
+	return "'" + strings.ReplaceAll(binary, "'", `'\''`) + "' hook"
 }

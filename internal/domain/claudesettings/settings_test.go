@@ -99,7 +99,7 @@ func TestInstall(t *testing.T) {
 			wantErr: claudesettings.ErrForeignBaseURL,
 		},
 		{
-			name:        "foreign base url replaced with force",
+			name:        "foreign base url replaced with force, previous value kept",
 			in:          `{"env":{"ANTHROPIC_BASE_URL":"https://gateway.corp/anthropic"}}`,
 			opts:        claudesettings.Options{BaseURL: _base, HookCommand: _cmd, Force: true},
 			wantChanges: 1 + len(claudesettings.Events),
@@ -107,6 +107,7 @@ func TestInstall(t *testing.T) {
 				t.Helper()
 				env, _ := out["env"].(map[string]any)
 				assert.Equal(t, _base, env["ANTHROPIC_BASE_URL"])
+				assert.Equal(t, "https://gateway.corp/anthropic", env[claudesettings.PreviousBaseURLVar])
 			},
 		},
 		{
@@ -130,6 +131,17 @@ func TestInstall(t *testing.T) {
 			},
 			wantChanges: 1 + len(claudesettings.Events),
 		},
+		{
+			name:        "a restrictive matcher running our command is not a catch-all",
+			in:          `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"` + _cmd + `"}]}]}}`,
+			opts:        claudesettings.Options{HookCommand: _cmd},
+			wantChanges: len(claudesettings.Events),
+			check: func(t *testing.T, out map[string]any, _ string) {
+				t.Helper()
+				assert.Equal(t, []string{_cmd, _cmd}, hookCommands(t, out, "PreToolUse"))
+			},
+		},
+		{name: "trailing data", in: `{} []`, opts: _opts, wantErr: claudesettings.ErrInvalid},
 		{name: "not json", in: `{nope`, opts: _opts, wantErr: claudesettings.ErrInvalid},
 		{name: "array", in: `[]`, opts: _opts, wantErr: claudesettings.ErrInvalid},
 		{name: "hooks is not an object", in: `{"hooks":[]}`, opts: _opts, wantErr: claudesettings.ErrInvalid},
@@ -228,6 +240,9 @@ func TestQuoteCommand(t *testing.T) {
 		{name: "plain", in: "/usr/local/bin/agent-otel", want: "/usr/local/bin/agent-otel hook"},
 		{name: "spaces", in: "/Users/me/My Tools/agent-otel", want: "'/Users/me/My Tools/agent-otel' hook"},
 		{name: "single quote", in: "/tmp/it's/agent-otel", want: `'/tmp/it'\''s/agent-otel' hook`},
+		{name: "command separator", in: "/opt/agent; touch /tmp/pwn", want: "'/opt/agent; touch /tmp/pwn' hook"},
+		{name: "ampersand", in: "/opt/R&D/agent-otel", want: "'/opt/R&D/agent-otel' hook"},
+		{name: "glob", in: "/opt/*/agent-otel", want: "'/opt/*/agent-otel' hook"},
 	}
 
 	for _, tt := range tests {
@@ -237,4 +252,17 @@ func TestQuoteCommand(t *testing.T) {
 			assert.Equal(t, tt.want, claudesettings.QuoteCommand(tt.in))
 		})
 	}
+}
+
+func TestForcedInstallIsUndoneByUninstall(t *testing.T) {
+	t.Parallel()
+
+	original := `{"env":{"ANTHROPIC_BASE_URL":"https://gateway.corp/anthropic","FOO":"1"}}`
+	forced := mustInstall(t, original, claudesettings.Options{BaseURL: _base, HookCommand: _cmd, Force: true})
+
+	out, changes, err := claudesettings.Uninstall([]byte(forced), _base, _cmd)
+
+	require.NoError(t, err)
+	assert.Contains(t, changes, "env.ANTHROPIC_BASE_URL restored to https://gateway.corp/anthropic")
+	assert.Equal(t, decode(t, []byte(original)), decode(t, out))
 }

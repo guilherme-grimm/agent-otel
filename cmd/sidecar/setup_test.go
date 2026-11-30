@@ -150,8 +150,8 @@ func TestSetupIsIdempotentAndReversible(t *testing.T) {
 	var out bytes.Buffer
 
 	require.Equal(t, 0, runSetup([]string{"claude-code"}, lookup, env, &out, &out))
-	assert.Contains(t, out.String(), "backup: "+path+".agent-otel-1700000000.bak")
-	backup, err := os.ReadFile(path + ".agent-otel-1700000000.bak")
+	assert.Contains(t, out.String(), "backup: "+path+".agent-otel-1700000000000000000.bak")
+	backup, err := os.ReadFile(path + ".agent-otel-1700000000000000000.bak")
 	require.NoError(t, err)
 	assert.Equal(t, original, string(backup), "the backup is the file before any change")
 
