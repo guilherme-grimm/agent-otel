@@ -18,4 +18,5 @@ const (
 	attrHarnessVersion = attribute.Key("agent.harness.version")
 	attrToolUseIDs     = attribute.Key("agent.tool_use.ids")
 	attrToolUseNames   = attribute.Key("agent.tool_use.names")
+	attrTurnID         = attribute.Key("agent.turn.id")
 )

@@ -118,6 +118,24 @@ func TestLoad(t *testing.T) {
 			},
 		},
 		{
+			name: "hook client settings",
+			env:  map[string]string{"HOOK_ENDPOINT": "http://10.0.0.2:4820", "HOOK_TIMEOUT": "250ms"},
+			want: func(c *config.Config) {
+				c.HookEndpoint = "http://10.0.0.2:4820"
+				c.HookTimeout = 250 * time.Millisecond
+			},
+		},
+		{
+			name:      "bad hook endpoint",
+			env:       map[string]string{"HOOK_ENDPOINT": "4820"},
+			wantErrIs: config.ErrInvalid,
+		},
+		{
+			name:      "zero hook timeout",
+			env:       map[string]string{"HOOK_TIMEOUT": "0s"},
+			wantErrIs: config.ErrInvalid,
+		},
+		{
 			name: "log level",
 			env:  map[string]string{"LOG_LEVEL": "debug"},
 			want: func(c *config.Config) { c.LogLevel = slog.LevelDebug },

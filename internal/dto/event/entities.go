@@ -1,5 +1,6 @@
-// Package event defines the normalized agent event contract shared by every
-// ingestor (proxy, hooks) and the telemetry pipeline.
+// Package event defines the normalized lifecycle events harnesses report
+// through hooks (sessions, turns, tools, subagents), independent of any
+// harness's wire format.
 package event
 
 import "time"
@@ -15,22 +16,30 @@ const (
 	KindTurnEnd       Kind = "turn_end"
 	KindToolStart     Kind = "tool_start"
 	KindToolEnd       Kind = "tool_end"
-	KindLLMRequest    Kind = "llm_request"
-	KindLLMResponse   Kind = "llm_response"
 	KindSubagentStart Kind = "subagent_start"
 	KindSubagentEnd   Kind = "subagent_end"
 )
 
-// Event is a single normalized occurrence from any harness.
+// Event is a single normalized occurrence from any harness. It never carries
+// prompt text, tool inputs or tool outputs.
 type Event struct {
 	Kind Kind
-	// Harness names the source harness, e.g. "claude-code", "codex", "pi".
+	// Harness names the source harness, e.g. "claude-code".
 	Harness   string
 	SessionID string
-	// AgentID distinguishes subagents within one session; empty for the root.
+	// TurnID identifies the user turn (Claude Code's prompt_id).
+	TurnID string
+	// AgentID identifies a subagent; empty for the root agent.
 	AgentID string
-	// ToolUseID is the correlation key between proxy and hook events.
+	// AgentType is the subagent's type, e.g. "general-purpose".
+	AgentType string
+	// ToolUseID is the correlation key between hook and proxy events.
 	ToolUseID string
-	Time      time.Time
-	Attrs     map[string]string
+	ToolName  string
+	// Failed reports a tool that ended in error, when the harness says so.
+	Failed bool
+	// Duration is the harness-measured duration, when reported (tool end).
+	Duration time.Duration
+	// Time is when the sidecar received the event.
+	Time time.Time
 }
