@@ -7,6 +7,16 @@ into traces, metrics and logs for your LGTM stack — bring your own harness.
 
 ## Quick start
 
+Local stack (sidecar + Grafana LGTM), then browse traces in Grafana → Explore → Tempo:
+
+```sh
+make up                      # sidecar on :4820, Grafana on :3000
+ANTHROPIC_BASE_URL=http://127.0.0.1:4820/anthropic claude
+make down
+```
+
+Or run the binary against your own collector:
+
 ```sh
 make build
 ./bin/agent-otel serve
@@ -32,6 +42,16 @@ Read once at startup from the environment; changing anything means a restart.
 | `AGENT_OTEL_FEATURE_PARTIAL_SPANS` | `true` | flush long-running spans periodically |
 | `AGENT_OTEL_PARTIAL_SPAN_INTERVAL` | `5m` | partial span flush interval |
 | `AGENT_OTEL_SHUTDOWN_TIMEOUT` | `10s` | graceful shutdown budget |
+
+## Telemetry
+
+Each model call becomes a `chat {model}` client span following the OTel GenAI
+semantic conventions (pinned to **v1.41.0**, see
+`internal/adapter/otelexport/semconv.go`): model, response id, finish reasons,
+token usage incl. cache and reasoning tokens, time to first chunk,
+`session.id`, and `gen_ai.agent.id` for subagents. Each harness is its own
+`service.name` (e.g. `claude-code`). Prompt and completion content is never
+exported.
 
 ## Development
 

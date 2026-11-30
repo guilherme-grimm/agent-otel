@@ -31,8 +31,10 @@ events but no span tree of turn → tool → subagent.
 5. **Fail-open.** The proxy forwards raw traffic on any internal error; the
    hook client uses short timeouts and drops events rather than block.
    Streaming (SSE) is passed through unbuffered; telemetry is off the hot path.
-6. **Semantic conventions:** OTel GenAI semconv (pinned version), custom
-   `agent.*` only where semconv has no equivalent. No unbounded IDs on metric
+6. **Semantic conventions:** OTel GenAI semconv pinned to v1.41.0 (in
+   otel-go v1.47 the v1.42+ packages ship without `gen_ai.*`), custom
+   `agent.*` only where semconv has no equivalent. Each harness is exported
+   as its own `service.name`. No unbounded IDs on metric
    labels; use exemplars.
 7. **Static feature flags.** Env vars read once at startup; change = redeploy.
 8. **Providers in v0:** Anthropic Messages, OpenAI Responses + Chat Completions.

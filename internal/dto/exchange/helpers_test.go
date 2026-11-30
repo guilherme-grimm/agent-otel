@@ -1,6 +1,7 @@
 package exchange_test
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -58,6 +59,41 @@ func TestRedactHeader(t *testing.T) {
 
 			assert.Equal(t, tt.want, got)
 			assert.Equal(t, before, tt.in, "input must not be modified")
+		})
+	}
+}
+
+func TestFanout(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		observers int
+	}{
+		{name: "none", observers: 0},
+		{name: "one", observers: 1},
+		{name: "several in order", observers: 3},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var got []int
+			obs := make([]exchange.Observer, 0, tt.observers)
+			for i := range tt.observers {
+				obs = append(obs, exchange.ObserverFunc(func(_ context.Context, ex exchange.Exchange) {
+					assert.Equal(t, "/v1/messages", ex.Path)
+					got = append(got, i)
+				}))
+			}
+
+			exchange.Fanout(obs...).Observe(t.Context(), exchange.Exchange{Path: "/v1/messages"})
+
+			assert.Len(t, got, tt.observers)
+			for i, v := range got {
+				assert.Equal(t, i, v)
+			}
 		})
 	}
 }

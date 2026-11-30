@@ -1,6 +1,9 @@
 package exchange
 
-import "net/http"
+import (
+	"context"
+	"net/http"
+)
 
 // Redacted replaces the value of every sensitive header.
 const Redacted = "[redacted]"
@@ -26,4 +29,14 @@ func RedactHeader(h http.Header) http.Header {
 		}
 	}
 	return out
+}
+
+// Fanout returns an Observer that passes each exchange to every observer in
+// order.
+func Fanout(observers ...Observer) Observer {
+	return ObserverFunc(func(ctx context.Context, ex Exchange) {
+		for _, o := range observers {
+			o.Observe(ctx, ex)
+		}
+	})
 }
