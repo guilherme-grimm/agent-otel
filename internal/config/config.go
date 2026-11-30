@@ -7,6 +7,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -47,8 +49,11 @@ type Features struct {
 
 // Config is the full sidecar configuration.
 type Config struct {
-	ListenAddr          string
-	OTLPEndpoint        string
+	ListenAddr   string
+	OTLPEndpoint string
+	// AnthropicUpstream is where the proxy forwards Anthropic API traffic.
+	AnthropicUpstream   string
+	LogLevel            slog.Level
 	PartialSpanInterval time.Duration
 	ShutdownTimeout     time.Duration
 	Features            Features
@@ -59,6 +64,8 @@ func Default() Config {
 	return Config{
 		ListenAddr:          "127.0.0.1:4820",
 		OTLPEndpoint:        "http://localhost:4318",
+		AnthropicUpstream:   "https://api.anthropic.com",
+		LogLevel:            slog.LevelInfo,
 		PartialSpanInterval: 5 * time.Minute,
 		ShutdownTimeout:     10 * time.Second,
 		Features: Features{
@@ -78,6 +85,8 @@ func Load(lookup LookupFunc) (Config, error) {
 
 	l.str("LISTEN_ADDR", &cfg.ListenAddr)
 	l.str("OTLP_ENDPOINT", &cfg.OTLPEndpoint)
+	l.str("ANTHROPIC_UPSTREAM", &cfg.AnthropicUpstream)
+	l.level("LOG_LEVEL", &cfg.LogLevel)
 	l.duration("PARTIAL_SPAN_INTERVAL", &cfg.PartialSpanInterval)
 	l.duration("SHUTDOWN_TIMEOUT", &cfg.ShutdownTimeout)
 	l.boolean("FEATURE_PROXY", &cfg.Features.Proxy)
@@ -103,6 +112,11 @@ func (c Config) Validate() error {
 	if c.OTLPEndpoint == "" {
 		errs = append(errs, fmt.Errorf("%w: OTLP endpoint is empty", ErrInvalid))
 	}
+	if c.Features.Proxy {
+		if _, err := ParseUpstream(c.AnthropicUpstream); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	if c.ShutdownTimeout <= 0 {
 		errs = append(errs, fmt.Errorf("%w: shutdown timeout must be positive", ErrInvalid))
 	}
@@ -110,6 +124,18 @@ func (c Config) Validate() error {
 		errs = append(errs, fmt.Errorf("%w: partial span interval must be positive", ErrInvalid))
 	}
 	return errors.Join(errs...)
+}
+
+// ParseUpstream parses and checks an absolute http(s) upstream URL.
+func ParseUpstream(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: upstream %q: %w", ErrInvalid, raw, err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("%w: upstream %q must be an absolute http(s) URL", ErrInvalid, raw)
+	}
+	return u, nil
 }
 
 type loader struct {
@@ -135,6 +161,16 @@ func (l *loader) boolean(key string, dst *bool) {
 		return
 	}
 	*dst = b
+}
+
+func (l *loader) level(key string, dst *slog.Level) {
+	v, ok := l.lookup(l.prefix + key)
+	if !ok {
+		return
+	}
+	if err := dst.UnmarshalText([]byte(v)); err != nil {
+		l.errs = append(l.errs, &FieldError{Key: l.prefix + key, Err: err})
+	}
 }
 
 func (l *loader) duration(key string, dst *time.Duration) {

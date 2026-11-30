@@ -11,6 +11,9 @@ into traces, metrics and logs for your LGTM stack — bring your own harness.
 make build
 ./bin/agent-otel serve
 curl localhost:4820/healthz
+
+# point Claude Code at the proxy
+ANTHROPIC_BASE_URL=http://127.0.0.1:4820/anthropic claude
 ```
 
 ## Configuration
@@ -21,6 +24,8 @@ Read once at startup from the environment; changing anything means a restart.
 |---|---|---|
 | `AGENT_OTEL_LISTEN_ADDR` | `127.0.0.1:4820` | sidecar HTTP address |
 | `AGENT_OTEL_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP destination |
+| `AGENT_OTEL_ANTHROPIC_UPSTREAM` | `https://api.anthropic.com` | where `/anthropic/*` is forwarded |
+| `AGENT_OTEL_LOG_LEVEL` | `info` | `debug` logs a summary of every proxied exchange |
 | `AGENT_OTEL_FEATURE_PROXY` | `true` | LLM API proxy ingestor |
 | `AGENT_OTEL_FEATURE_HOOKS` | `true` | harness hook ingestor |
 | `AGENT_OTEL_FEATURE_CONTENT_CAPTURE` | `false` | export prompts / tool I/O as logs |

@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -74,6 +75,42 @@ func TestLoad(t *testing.T) {
 			name:      "zero partial interval with partial spans on",
 			env:       map[string]string{"PARTIAL_SPAN_INTERVAL": "0s"},
 			wantErrIs: config.ErrInvalid,
+		},
+		{
+			name:      "relative upstream",
+			env:       map[string]string{"ANTHROPIC_UPSTREAM": "/v1"},
+			wantErrIs: config.ErrInvalid,
+		},
+		{
+			name:      "non-http upstream",
+			env:       map[string]string{"ANTHROPIC_UPSTREAM": "ftp://example.com"},
+			wantErrIs: config.ErrInvalid,
+		},
+		{
+			name: "bad upstream ignored when proxy is off",
+			env: map[string]string{
+				"ANTHROPIC_UPSTREAM": "nope",
+				"FEATURE_PROXY":      "false",
+			},
+			want: func(c *config.Config) {
+				c.AnthropicUpstream = "nope"
+				c.Features.Proxy = false
+			},
+		},
+		{
+			name: "log level",
+			env:  map[string]string{"LOG_LEVEL": "debug"},
+			want: func(c *config.Config) { c.LogLevel = slog.LevelDebug },
+		},
+		{
+			name:         "bad log level",
+			env:          map[string]string{"LOG_LEVEL": "loud"},
+			wantFieldErr: true,
+		},
+		{
+			name: "custom upstream",
+			env:  map[string]string{"ANTHROPIC_UPSTREAM": "http://gateway.internal:8080"},
+			want: func(c *config.Config) { c.AnthropicUpstream = "http://gateway.internal:8080" },
 		},
 		{
 			name: "zero partial interval with partial spans off",
