@@ -64,11 +64,12 @@ func TestSetup(t *testing.T) {
 		wantBase   string // expected env.ANTHROPIC_BASE_URL; "-" means absent
 		wantOut    []string
 		wantNoFile bool
+		proxyOff   bool
 	}{
 		{
 			name: "user scope install", args: []string{"claude-code"}, sidecarUp: true,
 			wantFile: "~/.claude/settings.json", wantBase: "SIDECAR/anthropic",
-			wantOut: []string{"updated", "hooks.PreToolUse += '/opt/agent otel/agent-otel' hook"},
+			wantOut: []string{"updated", "hooks.PreToolUse += AGENT_OTEL_HOOK_ENDPOINT=", "'/opt/agent otel/agent-otel' hook"},
 		},
 		{
 			name: "project scope", args: []string{"claude-code", "--scope", "project"}, sidecarUp: true,
@@ -91,6 +92,11 @@ func TestSetup(t *testing.T) {
 			wantFile: "~/.claude/settings.json", wantBase: "SIDECAR/anthropic",
 			wantOut: []string{"warning: the sidecar is not answering"},
 		},
+		{
+			name: "proxy feature disabled installs hooks only", args: []string{"claude-code"}, sidecarUp: true,
+			proxyOff: true, wantFile: "~/.claude/settings.json", wantBase: "-",
+			wantOut: []string{"proxy feature is disabled"},
+		},
 		{name: "unknown scope", args: []string{"claude-code", "--scope", "galaxy"}, wantCode: 2},
 		{name: "unknown harness", args: []string{"cursor"}, wantCode: 2},
 	}
@@ -111,7 +117,18 @@ func TestSetup(t *testing.T) {
 			}
 			var stdout, stderr bytes.Buffer
 
-			code := runSetup(tt.args, sidecarEnv(endpoint), env, &stdout, &stderr)
+			lookup := sidecarEnv(endpoint)
+			if tt.proxyOff {
+				base := lookup
+				lookup = func(k string) (string, bool) {
+					if k == "AGENT_OTEL_FEATURE_PROXY" {
+						return "false", true
+					}
+					return base(k)
+				}
+			}
+
+			code := runSetup(tt.args, lookup, env, &stdout, &stderr)
 
 			require.Equal(t, tt.wantCode, code, "stderr: %s", stderr.String())
 			for _, s := range tt.wantOut {
@@ -164,4 +181,21 @@ func TestSetupIsIdempotentAndReversible(t *testing.T) {
 	var want map[string]any
 	require.NoError(t, json.Unmarshal([]byte(original), &want))
 	assert.Equal(t, want, readSettings(t, path))
+}
+
+func TestSetupCarriesANonDefaultEndpointIntoTheHookCommand(t *testing.T) {
+	t.Parallel()
+
+	env := testEnv(t)
+	var out bytes.Buffer
+
+	code := runSetup([]string{"claude-code", "--scope", "project"}, sidecarEnv("http://127.0.0.1:9123"), env, &out, &out)
+
+	require.Equal(t, 0, code, out.String())
+	got := readSettings(t, filepath.Join(env.cwd, ".claude", "settings.json"))
+	hooks, ok := got["hooks"].(map[string]any)
+	require.True(t, ok)
+	raw, err := json.Marshal(hooks["Stop"])
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "AGENT_OTEL_HOOK_ENDPOINT=http://127.0.0.1:9123 '/opt/agent otel/agent-otel' hook")
 }

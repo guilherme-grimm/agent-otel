@@ -91,13 +91,23 @@ func runSetup(args []string, lookup config.LookupFunc, env setupEnv, stdout, std
 		return 2
 	}
 	sidecar := strings.TrimSuffix(cfg.HookEndpoint, "/")
+	var hookEnv []string
+	if cfg.HookEndpoint != config.Default().HookEndpoint {
+		// Hooks run later, outside this shell: carry the endpoint along.
+		hookEnv = append(hookEnv, buildinfo.EnvPrefix()+"HOOK_ENDPOINT="+cfg.HookEndpoint)
+	}
 	opts := claudesettings.Options{
 		BaseURL:     sidecar + _anthropicPrefix,
-		HookCommand: claudesettings.QuoteCommand(env.exe),
+		HookCommand: claudesettings.QuoteCommand(env.exe, hookEnv...),
 		Force:       *force,
 	}
-	if *noProxy {
+	switch {
+	case *noProxy:
 		opts.BaseURL = ""
+	case !cfg.Features.Proxy:
+		// A base URL pointing at an unmounted proxy would break every call.
+		opts.BaseURL = ""
+		fmt.Fprintf(stdout, "proxy feature is disabled: installing hooks only.\n")
 	}
 
 	if err := applySettings(path, opts, *uninstall, *dryRun, env, stdout); err != nil {

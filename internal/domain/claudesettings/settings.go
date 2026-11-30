@@ -328,19 +328,32 @@ func (d *document) marshal() ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// QuoteCommand renders a binary path plus "hook" as a shell command. Paths
-// made only of characters no shell interprets stay bare; anything else is
-// single-quoted, so the path can never be read as shell syntax.
-func QuoteCommand(binary string) string {
-	safe := binary != ""
-	for _, r := range binary {
+// QuoteCommand renders a binary path plus "hook" as a shell command. env
+// entries (NAME=value) are prepended as shell assignments, so the hook sees
+// the same settings setup used.
+func QuoteCommand(binary string, env ...string) string {
+	var b strings.Builder
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		b.WriteString(name + "=" + ShellQuote(value) + " ")
+	}
+	b.WriteString(ShellQuote(binary) + " hook")
+	return b.String()
+}
+
+// ShellQuote leaves strings made only of characters no shell interprets
+// bare and single-quotes anything else, so a value can never be read as
+// shell syntax.
+func ShellQuote(s string) string {
+	safe := s != ""
+	for _, r := range s {
 		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+=:,@%", r) {
 			safe = false
 			break
 		}
 	}
 	if safe {
-		return binary + " hook"
+		return s
 	}
-	return "'" + strings.ReplaceAll(binary, "'", `'\''`) + "' hook"
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

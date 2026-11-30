@@ -77,8 +77,12 @@ func createUnique(base, ext string, mode fs.FileMode) (*os.File, string, error) 
 
 // WriteAtomic replaces path with data through a temporary file and a
 // rename, keeping an existing file's permissions. A crash never leaves a
-// half-written settings file.
+// half-written settings file. A symlinked path (dotfiles) is followed: the
+// target is replaced and the link stays.
 func WriteAtomic(path string, data []byte) error {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
 	mode := _newFileMode
 	if info, err := os.Stat(path); err == nil {
 		mode = info.Mode().Perm()

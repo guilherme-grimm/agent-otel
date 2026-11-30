@@ -229,6 +229,16 @@ func TestUninstallKeepsWhatIsNotOurs(t *testing.T) {
 	assert.Equal(t, []string{"notify"}, hookCommands(t, got, "Stop"))
 }
 
+func TestQuoteCommandWithEnv(t *testing.T) {
+	t.Parallel()
+
+	got := claudesettings.QuoteCommand("/usr/bin/agent-otel", "AGENT_OTEL_HOOK_ENDPOINT=http://127.0.0.1:9000")
+
+	assert.Equal(t, "AGENT_OTEL_HOOK_ENDPOINT=http://127.0.0.1:9000 /usr/bin/agent-otel hook", got)
+	assert.Equal(t, "AGENT_OTEL_HOOK_ENDPOINT='http://h/?a=1&b=2' /usr/bin/agent-otel hook",
+		claudesettings.QuoteCommand("/usr/bin/agent-otel", "AGENT_OTEL_HOOK_ENDPOINT=http://h/?a=1&b=2"))
+}
+
 func TestQuoteCommand(t *testing.T) {
 	t.Parallel()
 
