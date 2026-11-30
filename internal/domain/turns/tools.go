@@ -1,10 +1,7 @@
-// Package toolcall pairs tool start and end events into completed calls.
-package toolcall
+package turns
 
 import (
 	"container/list"
-	"context"
-	"sync"
 	"time"
 
 	"github.com/guilherme-grimm/agent-otel/internal/dto/event"
@@ -19,40 +16,31 @@ const (
 	_defaultMaxOpen = 10_000
 )
 
-// Option configures a Tracker.
-type Option func(*Tracker)
+// ToolOption configures the tool start/end matcher.
+type ToolOption func(*toolMatcher)
 
-// WithTTL sets how long an unmatched start is kept.
-func WithTTL(d time.Duration) Option { return func(t *Tracker) { t.ttl = d } }
+// WithToolTTL sets how long an unmatched tool start is kept.
+func WithToolTTL(d time.Duration) ToolOption { return func(t *toolMatcher) { t.ttl = d } }
 
-// WithMaxOpen caps unmatched starts kept at once; the oldest go first.
-func WithMaxOpen(n int) Option { return func(t *Tracker) { t.maxOpen = n } }
+// WithMaxOpenTools caps unmatched tool starts kept; the oldest go first.
+func WithMaxOpenTools(n int) ToolOption { return func(t *toolMatcher) { t.maxOpen = n } }
 
-// WithClock replaces time.Now. For tests.
-func WithClock(now func() time.Time) Option { return func(t *Tracker) { t.now = now } }
-
-// Tracker is an event.Sink that matches tool starts to tool ends by
-// tool_use id and records each completed call. Other events are ignored.
-type Tracker struct {
-	rec     tool.Recorder
+// toolMatcher matches tool starts to tool ends by tool_use id. Not safe for
+// concurrent use: the Correlator holds its lock.
+type toolMatcher struct {
 	ttl     time.Duration
 	maxOpen int
 	now     func() time.Time
 
-	mu    sync.Mutex
 	open  map[string]*list.Element
 	order *list.List // of event.Event, oldest start first
 }
 
-var _ event.Sink = (*Tracker)(nil)
-
-// NewTracker returns a Tracker recording to rec.
-func NewTracker(rec tool.Recorder, opts ...Option) *Tracker {
-	t := &Tracker{
-		rec:     rec,
+func newToolMatcher(now func() time.Time, opts ...ToolOption) *toolMatcher {
+	t := &toolMatcher{
 		ttl:     _defaultTTL,
 		maxOpen: _defaultMaxOpen,
-		now:     time.Now,
+		now:     now,
 		open:    make(map[string]*list.Element),
 		order:   list.New(),
 	}
@@ -62,35 +50,12 @@ func NewTracker(rec tool.Recorder, opts ...Option) *Tracker {
 	return t
 }
 
-// Emit implements event.Sink. It never blocks on the recorder's downstream
-// beyond the recorder call itself and never fails.
-func (t *Tracker) Emit(ctx context.Context, e event.Event) error {
-	switch e.Kind {
-	case event.KindToolStart:
-		t.start(e)
-	case event.KindToolEnd:
-		t.rec.RecordTool(ctx, t.end(e))
-	case event.KindSessionStart, event.KindSessionEnd, event.KindTurnStart, event.KindTurnEnd,
-		event.KindSubagentStart, event.KindSubagentEnd:
-	}
-	return nil
-}
-
-// Open reports how many starts are waiting for their end.
-func (t *Tracker) Open() int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return len(t.open)
-}
-
-func (t *Tracker) start(e event.Event) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+func (t *toolMatcher) start(e event.Event) {
 	if el, ok := t.open[e.ToolUseID]; ok {
 		t.order.Remove(el)
 	}
 	t.open[e.ToolUseID] = t.order.PushBack(e)
-	t.evictLocked()
+	t.evict()
 }
 
 // end builds the completed call. It ends at the end receipt. When the
@@ -98,10 +63,8 @@ func (t *Tracker) start(e event.Event) {
 // but never before its start receipt: receipt gaps include hook process
 // overhead and time spent waiting for permission, neither of which is
 // execution time.
-func (t *Tracker) end(e event.Event) tool.Call {
-	t.mu.Lock()
-	start, found := t.takeLocked(e.ToolUseID)
-	t.mu.Unlock()
+func (t *toolMatcher) end(e event.Event) tool.Call {
+	start, found := t.take(e.ToolUseID)
 
 	c := tool.Call{
 		Harness:   e.Harness,
@@ -127,9 +90,42 @@ func (t *Tracker) end(e event.Event) tool.Call {
 	return c
 }
 
-// takeLocked removes and returns id's start, unless it outlived the TTL:
+// close ends an open tool that will never report its own end.
+func (t *toolMatcher) close(id string, at time.Time, outcome tool.Outcome) (tool.Call, bool) {
+	start, ok := t.take(id)
+	if !ok {
+		return tool.Call{}, false
+	}
+	return closed(start, at, outcome), true
+}
+
+// closeTurn ends every tool still open in a session's turn.
+func (t *toolMatcher) closeTurn(session, turn string, at time.Time) []tool.Call {
+	var out []tool.Call
+	for el := t.order.Front(); el != nil; {
+		next := el.Next()
+		e, _ := el.Value.(event.Event)
+		if e.SessionID == session && (turn == "" || e.TurnID == turn) {
+			t.order.Remove(el)
+			delete(t.open, e.ToolUseID)
+			out = append(out, closed(e, at, tool.OutcomeUnknown))
+		}
+		el = next
+	}
+	return out
+}
+
+func closed(start event.Event, at time.Time, outcome tool.Outcome) tool.Call {
+	return tool.Call{
+		Harness: start.Harness, SessionID: start.SessionID, TurnID: start.TurnID,
+		AgentID: start.AgentID, AgentType: start.AgentType, ID: start.ToolUseID, Name: start.ToolName,
+		Start: start.Time, End: at, Outcome: outcome,
+	}
+}
+
+// take removes and returns id's start, unless it outlived the TTL:
 // eviction only runs on new starts, so a stale entry may still be here.
-func (t *Tracker) takeLocked(id string) (event.Event, bool) {
+func (t *toolMatcher) take(id string) (event.Event, bool) {
 	el, ok := t.open[id]
 	if !ok {
 		return event.Event{}, false
@@ -142,7 +138,7 @@ func (t *Tracker) takeLocked(id string) (event.Event, bool) {
 	return e, true
 }
 
-func (t *Tracker) evictLocked() {
+func (t *toolMatcher) evict() {
 	cutoff := t.now().Add(-t.ttl)
 	for el := t.order.Front(); el != nil; el = t.order.Front() {
 		e, _ := el.Value.(event.Event)

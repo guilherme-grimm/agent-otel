@@ -22,8 +22,13 @@ events but no span tree of turn → tool → subagent.
    IDs arrive as request headers, and `tool_use_id` matches 1:1 across proxy and
    hooks. Codex and Pi still pending.
 3. **One trace per user turn** (`prompt_id` for Claude Code), `session.id` as
-   attribute, span links between turns. Subagents are `invoke_agent` child
-   spans under the spawning tool span.
+   attribute, span links between turns. The turn is the root `invoke_agent`
+   span; model calls and tool calls are its children (siblings in time order,
+   not tool-under-call: a tool can start before its call's stream is
+   observed). Subagents are `invoke_agent` spans under the spawning tool span
+   and may outlive it (background subagents). **Span IDs are deterministic**
+   (hashes of session, turn, agent and tool_use ids), so each span is
+   exported as soon as it ends, in any order, and Tempo assembles the tree.
 4. **Long turns:** child spans export as they finish; with `PartialSpans`
    enabled, open spans are flushed as partial spans every
    `PARTIAL_SPAN_INTERVAL`; on crash/shutdown open spans close with status

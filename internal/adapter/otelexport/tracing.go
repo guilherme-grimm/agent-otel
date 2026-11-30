@@ -94,6 +94,7 @@ func (t *Tracing) Tracer(service string) trace.Tracer {
 	if !ok {
 		p = sdktrace.NewTracerProvider(
 			sdktrace.WithSpanProcessor(t.newProcessor(sharedExporter{t.exporter})),
+			sdktrace.WithIDGenerator(refIDs{}),
 			sdktrace.WithResource(resource.NewWithAttributes(_schemaURL,
 				semconv.ServiceName(service),
 				semconv.TelemetryDistroName(buildinfo.Name),

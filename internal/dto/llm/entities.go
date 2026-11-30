@@ -2,7 +2,11 @@
 // request/response means, independent of provider and of how it is exported.
 package llm
 
-import "time"
+import (
+	"time"
+
+	"github.com/guilherme-grimm/agent-otel/internal/dto/span"
+)
 
 // Provider names, matching the OTel gen_ai.provider.name values.
 const (
@@ -39,6 +43,8 @@ type ToolResult struct {
 // It never contains prompt or completion content, credentials, or provider
 // request metadata: only identifiers and measurements.
 type Call struct {
+	// Ref places the call in a turn trace; zero when uncorrelated.
+	Ref      span.Ref
 	Provider string
 	// Harness identifies the client, e.g. "claude-code"; empty if unknown.
 	Harness        string

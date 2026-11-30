@@ -66,6 +66,25 @@ Each tool call becomes an `execute_tool {tool}` span (`gen_ai.tool.name`,
 `agent.turn.id`). Its duration is the harness-measured one: hook receipt
 times include ~100ms of hook process overhead per call.
 
+Turns tie it together: each user turn is one trace rooted at an
+`invoke_agent claude-code` span, with model calls and tool calls as children
+and each subagent as an `invoke_agent {type}` span under the tool call that
+spawned it. Consecutive turns of a session are linked.
+
+```
+invoke_agent claude-code               8.4s
+  chat claude-haiku-5-5                1.8s   in=29505 out=388
+  execute_tool Agent                   3.2s
+    invoke_agent general-purpose       3.2s
+      chat claude-haiku-5-5            1.3s
+      execute_tool Glob                7ms
+      execute_tool Read                4ms
+      chat claude-haiku-5-5            1.7s
+  chat claude-haiku-5-5                0.7s
+  execute_tool Bash                    56ms   error (denied)
+  chat claude-haiku-5-5                2.5s
+```
+
 ## Development
 
 ```sh

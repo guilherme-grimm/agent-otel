@@ -1,7 +1,11 @@
 // Package tool defines the contract for completed tool executions.
 package tool
 
-import "time"
+import (
+	"time"
+
+	"github.com/guilherme-grimm/agent-otel/internal/dto/span"
+)
 
 // Outcome is how a tool execution ended.
 type Outcome string
@@ -10,10 +14,15 @@ type Outcome string
 const (
 	OutcomeOK    Outcome = "ok"
 	OutcomeError Outcome = "error"
+	// OutcomeUnknown: the tool never reported an end, e.g. the turn ended
+	// first. Not an error: a denied tool looks the same to hooks.
+	OutcomeUnknown Outcome = "unknown"
 )
 
 // Call is one completed tool execution, without inputs or outputs.
 type Call struct {
+	// Ref places the call in a turn trace; zero when uncorrelated.
+	Ref       span.Ref
 	Harness   string
 	SessionID string
 	TurnID    string
