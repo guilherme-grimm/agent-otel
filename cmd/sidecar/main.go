@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -149,11 +150,20 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	}
 	metrics := otelexport.NewMetrics(metricExp)
 	// One correlator joins both ingestion paths into turn traces.
+	var corrOpts []turns.Option
+	if cfg.Features.PartialSpans {
+		corrOpts = append(corrOpts, turns.WithPartialInterval(cfg.PartialSpanInterval))
+	}
 	corr := turns.New(
 		otelexport.NewCallRecorder(tracing, metrics),
 		otelexport.NewToolRecorder(tracing, metrics),
 		otelexport.NewRunRecorder(tracing, metrics),
+		corrOpts...,
 	)
+	tickCtx, stopTicks := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopTicks()
+	var ticks sync.WaitGroup
+	ticks.Go(func() { corr.Run(tickCtx) })
 
 	// Observers outlive the signal so queued exchanges drain on shutdown;
 	// Close bounds that with the shutdown timeout.
@@ -179,7 +189,16 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	case <-ctx.Done():
 	}
 
-	if err := shutdown(context.WithoutCancel(ctx), cfg.ShutdownTimeout, srv, errc, px, tracing, metrics); err != nil {
+	drains := []func(context.Context) error{
+		func(context.Context) error { stopTicks(); ticks.Wait(); return nil },
+		func(ctx context.Context) error { corr.Close(ctx); return nil },
+	}
+	if px != nil {
+		// The proxy drains first: its last exchanges still land in turns.
+		drains = append([]func(context.Context) error{px.Close}, drains...)
+	}
+	flushes := []func(context.Context) error{tracing.Shutdown, metrics.Shutdown}
+	if err := shutdown(context.WithoutCancel(ctx), cfg.ShutdownTimeout, srv, errc, drains, flushes); err != nil {
 		return err
 	}
 	logger.Info("stopped")
@@ -201,13 +220,14 @@ func routes(cfg config.Config, px *proxy.Handler, sink event.Sink, logger *slog.
 	return httpapi.Prefixed(_anthropicPrefix, px, mux)
 }
 
-// shutdown stops traffic, drains the proxy's observers, then flushes
-// telemetry, in that order so the last spans are not lost. Every phase runs
-// even if an earlier one failed, and the flush gets a reserved share of the
-// budget so a slow drain cannot leave it an expired context.
+// shutdown stops traffic, runs the drains in order (proxy observers, then
+// closing open runs), then the telemetry flushes, so the last spans are not
+// lost. Every phase runs even if an earlier one failed, and the flushes get a
+// reserved share of the budget, split between them, so a slow drain or flush
+// cannot leave the next one an expired context.
 func shutdown(
-	parent context.Context, budget time.Duration,
-	srv *http.Server, errc <-chan error, px *proxy.Handler, tracing *otelexport.Tracing, metrics *otelexport.Metrics,
+	parent context.Context, budget time.Duration, srv *http.Server, errc <-chan error,
+	drains, flushes []func(context.Context) error,
 ) error {
 	exportBudget := budget / 4
 	ctx, cancel := context.WithTimeout(parent, budget-exportBudget)
@@ -225,16 +245,13 @@ func shutdown(
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
 		errs = append(errs, fmt.Errorf("listen: %w", err))
 	}
-	if px != nil {
-		if err := px.Close(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("close proxy: %w", err))
+	for _, drain := range drains {
+		if err := drain(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("drain: %w", err))
 		}
 	}
-
-	// Each signal gets its own share, so a slow trace flush cannot leave the
-	// metrics flush an expired context.
-	for _, flush := range []func(context.Context) error{tracing.Shutdown, metrics.Shutdown} {
-		exportCtx, cancelExport := context.WithTimeout(parent, exportBudget/2)
+	for _, flush := range flushes {
+		exportCtx, cancelExport := context.WithTimeout(parent, exportBudget/time.Duration(max(len(flushes), 1)))
 		if err := flush(exportCtx); err != nil {
 			errs = append(errs, err)
 		}

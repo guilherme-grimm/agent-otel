@@ -317,3 +317,14 @@ func TestMetricsShutdownIsIdempotentAndRecordingAfterIsSafe(t *testing.T) {
 		rec.RecordTool(t.Context(), tool.Call{Harness: "claude-code", ID: "b", Start: _start, End: _start, Outcome: tool.OutcomeOK})
 	})
 }
+
+func TestProgressSnapshotsAreNotCountedAsRuns(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture()
+	f.runs.RecordRun(t.Context(), agentrun.Run{Kind: agentrun.KindTurn, Ref: child(4), Harness: "claude-code", Start: _start, End: _start.Add(time.Minute), Partial: true, Seq: 1})
+	f.runs.RecordRun(t.Context(), agentrun.Run{Kind: agentrun.KindTurn, Ref: _turnRef, Harness: "claude-code", Start: _start, End: _start.Add(2 * time.Minute)})
+
+	turns, _ := points(t, f.readers.collect(t, "claude-code")["agent.turns"], semconv.GenAIOperationNameInvokeAgent)
+	assert.InDelta(t, 1.0, turns, 0)
+}

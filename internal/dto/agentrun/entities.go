@@ -34,4 +34,9 @@ type Run struct {
 	Interrupted bool
 	// Links point at related runs, e.g. the session's previous turn.
 	Links []span.Ref
+	// Partial marks a progress snapshot of a run still open at End: a
+	// separate child span of the run (Ref.ParentID is the run's span), so
+	// long and crashed runs show how far they got. Seq numbers snapshots.
+	Partial bool
+	Seq     int
 }

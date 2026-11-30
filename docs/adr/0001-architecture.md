@@ -34,10 +34,14 @@ events but no span tree of turn → tool → subagent.
    arrive late (they are observed at stream end), and land in their turn by
    start time. Head sampling is disabled (it would split these trees); sample
    in the collector.
-4. **Long turns:** child spans export as they finish; with `PartialSpans`
-   enabled, open spans are flushed as partial spans every
-   `PARTIAL_SPAN_INTERVAL`; on crash/shutdown open spans close with status
-   `interrupted`.
+4. **Long turns:** child spans export as they finish. With `PartialSpans`
+   enabled, every `PARTIAL_SPAN_INTERVAL` each open turn and subagent gets a
+   **progress span**: a child of the run spanning start→now, with its own
+   deterministic ID and `agent.span.partial=true`. (Re-exporting the run's
+   own span ID was the original plan, but Tempo keeps duplicate span IDs
+   side by side rather than superseding — verified — so it would show
+   duplicate roots.) On shutdown, open runs and tools close as `interrupted`
+   / `unknown`; idle sessions are evicted on a ticker, without traffic.
 5. **Fail-open.** The proxy forwards raw traffic on any internal error; the
    hook client uses short timeouts and drops events rather than block.
    Streaming (SSE) is passed through unbuffered; telemetry is off the hot path.
