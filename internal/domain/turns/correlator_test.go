@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -528,5 +529,89 @@ func TestConcurrentSessions(t *testing.T) {
 	assert.Len(t, s.calls, n)
 	for _, cl := range s.calls {
 		assert.False(t, cl.Ref.IsZero(), "every call lands in its session's turn")
+	}
+}
+
+func TestReviewRegressions(t *testing.T) {
+	t.Parallel()
+
+	p2 := func(e *event.Event) { e.TurnID = "p2" }
+
+	tests := []struct {
+		name  string
+		opts  []turns.Option
+		steps []step
+		want  []string
+	}{
+		{
+			name: "a call observed after the next turn ended still lands in its own turn",
+			steps: []step{
+				h(hook(event.KindTurnStart, 0)),
+				h(hook(event.KindTurnEnd, 1000)),
+				h(hook(event.KindTurnStart, 2000, p2)),
+				h(hook(event.KindTurnEnd, 3000, p2)),
+				c(call("msg_late", "", 100, 900)),
+			},
+			want: []string{"ROOT turn", "ROOT turn", "turn > chat msg_late", "MULTIPLE TRACES: 2"},
+		},
+		{
+			name: "a tool closed by the proxy is not exported again by its late end hook",
+			steps: []step{
+				h(hook(event.KindTurnStart, 0)),
+				h(hook(event.KindToolStart, 10, toolUse("t1", "Read"))),
+				c(call("msg_1", "", 20, 30, llm.ToolResult{ID: "t1"})),
+				h(hook(event.KindToolEnd, 40, toolUse("t1", "Read"), dur(5*time.Millisecond))),
+				h(hook(event.KindTurnEnd, 50)),
+			},
+			want: []string{"ROOT turn", "turn > chat msg_1", "turn > tool Read ok"},
+		},
+		{
+			name: "a failed Agent call does not hand its placement to the next subagent",
+			steps: []step{
+				h(hook(event.KindTurnStart, 0)),
+				h(hook(event.KindToolStart, 10, toolUse("toolu_A", "Agent"))),
+				h(hook(event.KindToolEnd, 20, toolUse("toolu_A", "Agent"), func(e *event.Event) { e.Failed = true })),
+				h(hook(event.KindToolStart, 30, toolUse("toolu_B", "Task"))),
+				h(hook(event.KindSubagentStart, 40, bySubagent)),
+				h(hook(event.KindSubagentEnd, 50, bySubagent)),
+				h(hook(event.KindToolEnd, 60, toolUse("toolu_B", "Task"))),
+				h(hook(event.KindTurnEnd, 70)),
+			},
+			want: []string{
+				"ROOT turn",
+				"tool Task ok > subagent general-purpose",
+				"turn > tool Agent error",
+				"turn > tool Task ok",
+			},
+		},
+		{
+			name: "running subagents beyond the cap are closed as interrupted, oldest first",
+			opts: []turns.Option{turns.WithMaxAgents(1)},
+			steps: []step{
+				h(hook(event.KindTurnStart, 0)),
+				h(hook(event.KindSubagentStart, 10, func(e *event.Event) { e.AgentID, e.AgentType = "old", "Explore" })),
+				h(hook(event.KindSubagentStart, 20, func(e *event.Event) { e.AgentID, e.AgentType = "new", "Plan" })),
+			},
+			want: []string{"turn > subagent Explore (interrupted)"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := &sink{}
+			play(t, newCorrelator(s, tt.opts...), tt.steps)
+
+			got := s.tree(t)
+			// The turn root of an open turn is not exported yet; resolve
+			// "missing(...)" parents for readability.
+			for i, e := range got {
+				if strings.HasPrefix(e, "missing(") {
+					got[i] = "turn" + e[strings.Index(e, ")")+1:]
+				}
+			}
+			assert.Equal(t, tt.want, got)
+		})
 	}
 }

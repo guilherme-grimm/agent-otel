@@ -29,6 +29,11 @@ events but no span tree of turn → tool → subagent.
    and may outlive it (background subagents). **Span IDs are deterministic**
    (hashes of session, turn, agent and tool_use ids), so each span is
    exported as soon as it ends, in any order, and Tempo assembles the tree.
+   Ordering assumption: turn and subagent start hooks are synchronous, so
+   they reach the sidecar before the model calls they cause. Model calls may
+   arrive late (they are observed at stream end), and land in their turn by
+   start time. Head sampling is disabled (it would split these trees); sample
+   in the collector.
 4. **Long turns:** child spans export as they finish; with `PartialSpans`
    enabled, open spans are flushed as partial spans every
    `PARTIAL_SPAN_INTERVAL`; on crash/shutdown open spans close with status

@@ -34,15 +34,22 @@ type toolMatcher struct {
 
 	open  map[string]*list.Element
 	order *list.List // of event.Event, oldest start first
+
+	// done remembers recently finished calls, so a call closed by one path
+	// (proxy result, Stop) is not exported again when its end hook arrives.
+	done      map[string]struct{}
+	doneOrder *list.List // of string, oldest first
 }
 
 func newToolMatcher(now func() time.Time, opts ...ToolOption) *toolMatcher {
 	t := &toolMatcher{
-		ttl:     _defaultTTL,
-		maxOpen: _defaultMaxOpen,
-		now:     now,
-		open:    make(map[string]*list.Element),
-		order:   list.New(),
+		ttl:       _defaultTTL,
+		maxOpen:   _defaultMaxOpen,
+		now:       now,
+		open:      make(map[string]*list.Element),
+		order:     list.New(),
+		done:      make(map[string]struct{}),
+		doneOrder: list.New(),
 	}
 	for _, opt := range opts {
 		opt(t)
@@ -63,8 +70,12 @@ func (t *toolMatcher) start(e event.Event) {
 // but never before its start receipt: receipt gaps include hook process
 // overhead and time spent waiting for permission, neither of which is
 // execution time.
-func (t *toolMatcher) end(e event.Event) tool.Call {
+func (t *toolMatcher) end(e event.Event) (tool.Call, bool) {
+	if _, dup := t.done[e.ToolUseID]; dup {
+		return tool.Call{}, false
+	}
 	start, found := t.take(e.ToolUseID)
+	t.markDone(e.ToolUseID)
 
 	c := tool.Call{
 		Harness:   e.Harness,
@@ -87,7 +98,21 @@ func (t *toolMatcher) end(e event.Event) tool.Call {
 	if e.Failed {
 		c.Outcome = tool.OutcomeError
 	}
-	return c
+	return c, true
+}
+
+func (t *toolMatcher) markDone(id string) {
+	if _, ok := t.done[id]; ok {
+		return
+	}
+	t.done[id] = struct{}{}
+	t.doneOrder.PushBack(id)
+	for len(t.done) > t.maxOpen {
+		front := t.doneOrder.Front()
+		t.doneOrder.Remove(front)
+		old, _ := front.Value.(string)
+		delete(t.done, old)
+	}
 }
 
 // close ends an open tool that will never report its own end.
@@ -96,6 +121,7 @@ func (t *toolMatcher) close(id string, at time.Time, outcome tool.Outcome) (tool
 	if !ok {
 		return tool.Call{}, false
 	}
+	t.markDone(id)
 	return closed(start, at, outcome), true
 }
 
@@ -108,6 +134,7 @@ func (t *toolMatcher) closeTurn(session, turn string, at time.Time) []tool.Call 
 		if e.SessionID == session && (turn == "" || e.TurnID == turn) {
 			t.order.Remove(el)
 			delete(t.open, e.ToolUseID)
+			t.markDone(e.ToolUseID)
 			out = append(out, closed(e, at, tool.OutcomeUnknown))
 		}
 		el = next
