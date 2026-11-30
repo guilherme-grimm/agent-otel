@@ -39,7 +39,7 @@ func TestRefsBecomeExportedIDs(t *testing.T) {
 		{
 			name: "turn root",
 			record: func(tr *otelexport.Tracing) {
-				otelexport.NewRunRecorder(tr).RecordRun(t.Context(), agentrun.Run{
+				otelexport.NewRunRecorder(tr, nil).RecordRun(t.Context(), agentrun.Run{
 					Kind: agentrun.KindTurn, Ref: span.Ref{TraceID: _trace, SpanID: _root},
 					Harness: "claude-code", Start: _start, End: _start.Add(time.Second),
 				})
@@ -49,7 +49,7 @@ func TestRefsBecomeExportedIDs(t *testing.T) {
 		{
 			name: "model call under the turn",
 			record: func(tr *otelexport.Tracing) {
-				otelexport.NewCallRecorder(tr).RecordCall(t.Context(), llm.Call{
+				otelexport.NewCallRecorder(tr, nil).RecordCall(t.Context(), llm.Call{
 					Ref:     span.Ref{TraceID: _trace, SpanID: _child, ParentID: _root},
 					Harness: "claude-code", Start: _start, End: _start,
 				})
@@ -59,7 +59,7 @@ func TestRefsBecomeExportedIDs(t *testing.T) {
 		{
 			name: "tool call under the turn",
 			record: func(tr *otelexport.Tracing) {
-				otelexport.NewToolRecorder(tr).RecordTool(t.Context(), tool.Call{
+				otelexport.NewToolRecorder(tr, nil).RecordTool(t.Context(), tool.Call{
 					Ref:     span.Ref{TraceID: _trace, SpanID: _child, ParentID: _root},
 					Harness: "claude-code", ID: "t", Start: _start, End: _start, Outcome: tool.OutcomeOK,
 				})
@@ -90,7 +90,7 @@ func TestUncorrelatedSpansGetFreshRoots(t *testing.T) {
 	t.Parallel()
 
 	exp := &recordingExporter{}
-	rec := otelexport.NewCallRecorder(otelexport.NewTracing(exp, otelexport.WithSyncExport()))
+	rec := otelexport.NewCallRecorder(otelexport.NewTracing(exp, otelexport.WithSyncExport()), nil)
 
 	rec.RecordCall(t.Context(), llm.Call{Harness: "claude-code", Start: _start, End: _start})
 	rec.RecordCall(t.Context(), llm.Call{Harness: "claude-code", Start: _start, End: _start})
@@ -159,7 +159,7 @@ func TestRecordRun(t *testing.T) {
 			t.Parallel()
 
 			exp := &recordingExporter{}
-			otelexport.NewRunRecorder(otelexport.NewTracing(exp, otelexport.WithSyncExport())).RecordRun(t.Context(), tt.run)
+			otelexport.NewRunRecorder(otelexport.NewTracing(exp, otelexport.WithSyncExport()), nil).RecordRun(t.Context(), tt.run)
 
 			spans := exp.got()
 			require.Len(t, spans, 1)

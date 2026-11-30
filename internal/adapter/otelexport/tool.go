@@ -16,13 +16,15 @@ const _toolErrorType = "tool_error"
 // ToolRecorder exports each completed tool call as an execute_tool span.
 type ToolRecorder struct {
 	tracing *Tracing
+	metrics *Metrics
 }
 
 var _ tool.Recorder = (*ToolRecorder)(nil)
 
-// NewToolRecorder returns a recorder exporting through tracing.
-func NewToolRecorder(tracing *Tracing) *ToolRecorder {
-	return &ToolRecorder{tracing: tracing}
+// NewToolRecorder returns a recorder exporting spans through tracing and,
+// when metrics is non-nil, measurements with the span as exemplar.
+func NewToolRecorder(tracing *Tracing, metrics *Metrics) *ToolRecorder {
+	return &ToolRecorder{tracing: tracing, metrics: metrics}
 }
 
 // RecordTool implements tool.Recorder.
@@ -33,7 +35,10 @@ func (r *ToolRecorder) RecordTool(ctx context.Context, c tool.Call) {
 		trace.WithTimestamp(c.Start),
 		trace.WithAttributes(toolAttributes(c)...),
 	)
-	_, span := r.tracing.Tracer(c.Harness).Start(ctx, toolSpanName(c), opts...)
+	ctx, span := r.tracing.Tracer(c.Harness).Start(ctx, toolSpanName(c), opts...)
+	if r.metrics != nil {
+		r.metrics.recordTool(ctx, c)
+	}
 	if c.Outcome == tool.OutcomeError {
 		span.SetStatus(codes.Error, _toolErrorType)
 	}

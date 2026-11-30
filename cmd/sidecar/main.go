@@ -136,11 +136,16 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 		return err
 	}
 	tracing := otelexport.NewTracing(spanExp)
+	metricExp, err := otelexport.NewOTLPMetricExporter(ctx, cfg.OTLPEndpoint)
+	if err != nil {
+		return err
+	}
+	metrics := otelexport.NewMetrics(metricExp)
 	// One correlator joins both ingestion paths into turn traces.
 	corr := turns.New(
-		otelexport.NewCallRecorder(tracing),
-		otelexport.NewToolRecorder(tracing),
-		otelexport.NewRunRecorder(tracing),
+		otelexport.NewCallRecorder(tracing, metrics),
+		otelexport.NewToolRecorder(tracing, metrics),
+		otelexport.NewRunRecorder(tracing, metrics),
 	)
 
 	// Observers outlive the signal so queued exchanges drain on shutdown;
@@ -167,7 +172,7 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	case <-ctx.Done():
 	}
 
-	if err := shutdown(context.WithoutCancel(ctx), cfg.ShutdownTimeout, srv, errc, px, tracing); err != nil {
+	if err := shutdown(context.WithoutCancel(ctx), cfg.ShutdownTimeout, srv, errc, px, tracing, metrics); err != nil {
 		return err
 	}
 	logger.Info("stopped")
@@ -195,7 +200,7 @@ func routes(cfg config.Config, px *proxy.Handler, sink event.Sink, logger *slog.
 // budget so a slow drain cannot leave it an expired context.
 func shutdown(
 	parent context.Context, budget time.Duration,
-	srv *http.Server, errc <-chan error, px *proxy.Handler, tracing *otelexport.Tracing,
+	srv *http.Server, errc <-chan error, px *proxy.Handler, tracing *otelexport.Tracing, metrics *otelexport.Metrics,
 ) error {
 	exportBudget := budget / 4
 	ctx, cancel := context.WithTimeout(parent, budget-exportBudget)
@@ -222,6 +227,9 @@ func shutdown(
 	exportCtx, cancelExport := context.WithTimeout(parent, exportBudget)
 	defer cancelExport()
 	if err := tracing.Shutdown(exportCtx); err != nil {
+		errs = append(errs, err)
+	}
+	if err := metrics.Shutdown(exportCtx); err != nil {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
