@@ -48,8 +48,12 @@ func (r *RunRecorder) RecordRun(ctx context.Context, run agentrun.Run) {
 		trace.WithAttributes(runAttributes(run)...),
 		trace.WithLinks(links...),
 	)
-	ctx, span := r.tracing.Tracer(run.Harness).Start(ctx, "invoke_agent "+agentName(run), opts...)
-	if r.metrics != nil {
+	name := "invoke_agent " + agentName(run)
+	if run.Partial {
+		name = "progress " + agentName(run)
+	}
+	ctx, span := r.tracing.Tracer(run.Harness).Start(ctx, name, opts...)
+	if r.metrics != nil && !run.Partial {
 		r.metrics.recordRun(ctx, run)
 	}
 	if run.Interrupted {
@@ -82,6 +86,8 @@ func runAttributes(run agentrun.Run) []attribute.KeyValue {
 		{run.AgentID != "", semconv.GenAIAgentID(run.AgentID)},
 		{run.Interrupted, attrRunInterrupted.Bool(true)},
 		{run.Interrupted, semconv.ErrorTypeKey.String(_interrupted)},
+		{run.Partial, attrPartial.Bool(true)},
+		{run.Partial, attrPartialSeq.Int(run.Seq)},
 	}
 	for _, o := range optional {
 		if o.ok {

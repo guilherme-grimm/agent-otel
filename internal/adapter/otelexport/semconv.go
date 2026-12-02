@@ -22,4 +22,6 @@ const (
 	attrRunKind        = attribute.Key("agent.run.kind")
 	attrRunInterrupted = attribute.Key("agent.run.interrupted")
 	attrToolOutcome    = attribute.Key("agent.tool.outcome")
+	attrPartial        = attribute.Key("agent.span.partial")
+	attrPartialSeq     = attribute.Key("agent.span.partial.seq")
 )

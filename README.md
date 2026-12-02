@@ -86,6 +86,11 @@ invoke_agent claude-code               8.4s
   chat claude-haiku-5-5                2.5s
 ```
 
+Long turns stay visible: every `AGENT_OTEL_PARTIAL_SPAN_INTERVAL` (5m) an
+open turn or subagent gets a `progress {agent}` child span covering start→now
+(`agent.span.partial=true`), and on shutdown every open run is closed as
+`interrupted` instead of leaving its children without a root.
+
 ### Metrics
 
 Exported over OTLP alongside the spans, with exemplars pointing at the span

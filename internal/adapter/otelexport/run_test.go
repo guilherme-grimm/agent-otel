@@ -136,6 +136,20 @@ func TestRecordRun(t *testing.T) {
 			wantLinks:  1,
 		},
 		{
+			name: "progress snapshot",
+			run: agentrun.Run{
+				Kind: agentrun.KindTurn, Ref: span.Ref{TraceID: _trace, SpanID: _child, ParentID: _root},
+				Harness: "claude-code", Start: _start, End: _start.Add(5 * time.Minute), Partial: true, Seq: 1,
+			},
+			wantName: "progress claude-code",
+			wantAttrs: map[attribute.Key]attribute.Value{
+				"agent.span.partial":     attribute.BoolValue(true),
+				"agent.span.partial.seq": attribute.IntValue(1),
+			},
+			wantAbsent: []attribute.Key{"agent.run.interrupted"},
+			wantStatus: codes.Unset,
+		},
+		{
 			name: "interrupted subagent",
 			run: agentrun.Run{
 				Kind: agentrun.KindSubagent, Ref: span.Ref{TraceID: _trace, SpanID: _child, ParentID: _root},

@@ -46,6 +46,10 @@ func WithSessionTTL(d time.Duration) Option { return func(c *Correlator) { c.ses
 // WithMaxSessions caps tracked sessions; the least recently seen go first.
 func WithMaxSessions(n int) Option { return func(c *Correlator) { c.maxSessions = n } }
 
+// WithPartialInterval enables progress snapshots of open turns and
+// subagents every d (0 disables them).
+func WithPartialInterval(d time.Duration) Option { return func(c *Correlator) { c.partialEvery = d } }
+
 // WithMaxAgents caps running subagents per session; the oldest are closed
 // as interrupted.
 func WithMaxAgents(n int) Option { return func(c *Correlator) { c.maxAgents = n } }
@@ -62,16 +66,18 @@ type Correlator struct {
 	tools tool.Recorder
 	runs  agentrun.Recorder
 
-	now         func() time.Time
-	sessionTTL  time.Duration
-	maxSessions int
-	maxAgents   int
-	toolOpts    []ToolOption
+	now          func() time.Time
+	sessionTTL   time.Duration
+	maxSessions  int
+	maxAgents    int
+	partialEvery time.Duration
+	toolOpts     []ToolOption
 
 	mu        sync.Mutex
 	sessions  map[string]*session
 	open      *toolMatcher
 	lastSweep time.Time
+	closed    bool
 }
 
 type session struct {
@@ -98,6 +104,8 @@ type openRun struct {
 	turnID string
 	start  time.Time
 	links  []span.Ref
+	// partials counts progress snapshots exported so far.
+	partials int
 }
 
 type closedRun struct {
@@ -158,9 +166,100 @@ func (c *Correlator) flush(ctx context.Context, out output) {
 	}
 }
 
+// Run ticks until ctx ends: it evicts idle sessions without waiting for
+// traffic and, when enabled, exports progress snapshots of open runs.
+func (c *Correlator) Run(ctx context.Context) {
+	every := _sweepEvery
+	if c.partialEvery > 0 {
+		every = min(every, c.partialEvery)
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			c.Tick(ctx)
+		}
+	}
+}
+
+// Tick evicts idle sessions and exports due progress snapshots.
+func (c *Correlator) Tick(ctx context.Context) {
+	c.mu.Lock()
+	var out output
+	if !c.closed {
+		c.lastSweep = time.Time{} // force
+		c.sweepLocked(&out)
+		if c.partialEvery > 0 {
+			c.snapshotLocked(&out)
+		}
+	}
+	c.mu.Unlock()
+	c.flush(ctx, out)
+}
+
+// Close ends every open turn, subagent and tool as interrupted, so nothing
+// is left without its root span at shutdown. Later events are ignored.
+func (c *Correlator) Close(ctx context.Context) {
+	c.mu.Lock()
+	var out output
+	if !c.closed {
+		c.closed = true
+		now := c.now()
+		for id, s := range c.sessions {
+			c.closeSessionLocked(s, now, &out)
+			delete(c.sessions, id)
+		}
+	}
+	c.mu.Unlock()
+	c.flush(ctx, out)
+}
+
+// snapshotLocked exports a progress span for each run that crossed its next
+// interval since the last one.
+func (c *Correlator) snapshotLocked(out *output) {
+	now := c.now()
+	due := func(r *openRun) bool {
+		return now.Sub(r.start) >= c.partialEvery*time.Duration(r.partials+1)
+	}
+	for _, s := range c.sessions {
+		if s.turn != nil && due(s.turn) {
+			s.turn.partials++
+			out.runs = append(out.runs, partialRun(agentrun.Run{
+				Kind: agentrun.KindTurn, Ref: s.turn.ref, Harness: s.harness, SessionID: s.id,
+				TurnID: s.turn.turnID, Start: s.turn.start,
+			}, s.turn.partials, now))
+		}
+		for id, a := range s.agents {
+			if a.ended.IsZero() && due(&a.run) {
+				a.run.partials++
+				out.runs = append(out.runs, partialRun(agentRun(s, id, a, now, false), a.run.partials, now))
+			}
+		}
+	}
+}
+
+// partialRun turns a run into its seq-th progress snapshot: a child span of
+// the run with its own deterministic ID.
+func partialRun(r agentrun.Run, seq int, now time.Time) agentrun.Run {
+	r.Ref = span.Ref{
+		TraceID:  r.Ref.TraceID,
+		SpanID:   spanID("partial", string(r.Ref.SpanID[:]), strconv.Itoa(seq)),
+		ParentID: r.Ref.SpanID,
+	}
+	r.End, r.Partial, r.Seq, r.Links = now, true, seq, nil
+	return r
+}
+
 // Emit implements event.Sink.
 func (c *Correlator) Emit(ctx context.Context, e event.Event) error {
 	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return nil
+	}
 	var out output
 	c.sweepLocked(&out)
 	s := c.sessionLocked(e.SessionID, e.Harness, e.Time, &out)
@@ -398,7 +497,8 @@ func (c *Correlator) callRefLocked(s *session, call llm.Call) span.Ref {
 		ref.TraceID, ref.ParentID = s.turn.ref.TraceID, s.turn.ref.SpanID
 		return ref
 	}
-	for _, r := range slices.Backward(s.recent) {
+	for i := range slices.Backward(s.recent) {
+		r := &s.recent[i]
 		if !call.Start.Before(r.start) && !call.Start.After(r.end) {
 			ref.TraceID, ref.ParentID = r.ref.TraceID, r.ref.SpanID
 			return ref
