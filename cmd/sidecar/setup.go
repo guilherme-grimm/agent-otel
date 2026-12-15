@@ -72,11 +72,12 @@ func runSetup(args []string, lookup config.LookupFunc, env setupEnv, stdout, std
 		fmt.Fprintf(stderr, "usage: %s setup claude-code [flags]\n", buildinfo.Name)
 		fs.PrintDefaults()
 	}
-	if len(args) == 0 || args[0] != "claude-code" {
+	target, flags := splitTarget(args)
+	if target != "claude-code" {
 		fs.Usage()
 		return 2
 	}
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := fs.Parse(flags); err != nil {
 		return 2
 	}
 
@@ -119,6 +120,13 @@ func runSetup(args []string, lookup config.LookupFunc, env setupEnv, stdout, std
 			"start it with `%s serve` (or `make up`) before starting Claude Code.\n", sidecar, buildinfo.Name)
 	}
 	return 0
+}
+
+func splitTarget(args []string) (target string, flags []string) {
+	if len(args) == 0 {
+		return "", nil
+	}
+	return args[0], args[1:]
 }
 
 func applySettings(
