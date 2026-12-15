@@ -1,6 +1,3 @@
-// Package claudehooks normalizes Claude Code hook payloads into events.
-// Only identifiers and timings are read; prompts, tool inputs and tool
-// responses are never decoded.
 package claudehooks
 
 import (
@@ -24,8 +21,6 @@ var _kinds = map[string]event.Kind{
 	"SubagentStop":       event.KindSubagentEnd,
 }
 
-// payload lists only the fields we read. Unknown fields are skipped by the
-// decoder without being materialized.
 type payload struct {
 	HookEventName string   `json:"hook_event_name"`
 	SessionID     string   `json:"session_id"`
@@ -37,12 +32,10 @@ type payload struct {
 	DurationMS    *float64 `json:"duration_ms"`
 }
 
-// Normalizer implements event.Normalizer for Claude Code.
 type Normalizer struct{}
 
 var _ event.Normalizer = Normalizer{}
 
-// Normalize implements event.Normalizer.
 func (Normalizer) Normalize(raw []byte, received time.Time) (event.Event, error) {
 	var p payload
 	if err := json.Unmarshal(raw, &p); err != nil {

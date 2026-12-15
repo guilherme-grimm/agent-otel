@@ -9,36 +9,26 @@ import (
 )
 
 const (
-	// _defaultTTL bounds how long an unmatched start is kept. Starts never
-	// matched (e.g. a tool denied by permissions) are dropped after it.
-	_defaultTTL = 6 * time.Hour
-	// _defaultMaxOpen bounds memory if ends never arrive.
+	_defaultTTL     = 6 * time.Hour
 	_defaultMaxOpen = 10_000
 )
 
-// ToolOption configures the tool start/end matcher.
 type ToolOption func(*toolMatcher)
 
-// WithToolTTL sets how long an unmatched tool start is kept.
 func WithToolTTL(d time.Duration) ToolOption { return func(t *toolMatcher) { t.ttl = d } }
 
-// WithMaxOpenTools caps unmatched tool starts kept; the oldest go first.
 func WithMaxOpenTools(n int) ToolOption { return func(t *toolMatcher) { t.maxOpen = n } }
 
-// toolMatcher matches tool starts to tool ends by tool_use id. Not safe for
-// concurrent use: the Correlator holds its lock.
 type toolMatcher struct {
 	ttl     time.Duration
 	maxOpen int
 	now     func() time.Time
 
 	open  map[string]*list.Element
-	order *list.List // of event.Event, oldest start first
+	order *list.List
 
-	// done remembers recently finished calls, so a call closed by one path
-	// (proxy result, Stop) is not exported again when its end hook arrives.
 	done      map[string]struct{}
-	doneOrder *list.List // of string, oldest first
+	doneOrder *list.List
 }
 
 func newToolMatcher(now func() time.Time, opts ...ToolOption) *toolMatcher {
@@ -65,11 +55,6 @@ func (t *toolMatcher) start(e event.Event) {
 	t.evict()
 }
 
-// end builds the completed call. It ends at the end receipt. When the
-// harness measured the execution, the call is backdated by that duration,
-// but never before its start receipt: receipt gaps include hook process
-// overhead and time spent waiting for permission, neither of which is
-// execution time.
 func (t *toolMatcher) end(e event.Event) (tool.Call, bool) {
 	if _, dup := t.done[e.ToolUseID]; dup {
 		return tool.Call{}, false
@@ -115,7 +100,6 @@ func (t *toolMatcher) markDone(id string) {
 	}
 }
 
-// close ends an open tool that will never report its own end.
 func (t *toolMatcher) close(id string, at time.Time, outcome tool.Outcome) (tool.Call, bool) {
 	start, ok := t.take(id)
 	if !ok {
@@ -125,7 +109,6 @@ func (t *toolMatcher) close(id string, at time.Time, outcome tool.Outcome) (tool
 	return closed(start, at, outcome), true
 }
 
-// closeTurn ends every tool still open in a session's turn.
 func (t *toolMatcher) closeTurn(session, turn string, at time.Time) []tool.Call {
 	var out []tool.Call
 	for el := t.order.Front(); el != nil; {
@@ -150,8 +133,6 @@ func closed(start event.Event, at time.Time, outcome tool.Outcome) tool.Call {
 	}
 }
 
-// take removes and returns id's start, unless it outlived the TTL:
-// eviction only runs on new starts, so a stale entry may still be here.
 func (t *toolMatcher) take(id string) (event.Event, bool) {
 	el, ok := t.open[id]
 	if !ok {

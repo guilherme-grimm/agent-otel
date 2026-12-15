@@ -12,26 +12,17 @@ import (
 )
 
 const (
-	// _maxDecoded bounds decompressed bodies to defuse compression bombs.
 	_maxDecoded = 64 << 20
-	// _decodeStep is the decoded-byte granularity of the wire offset map.
 	_decodeStep = 64
 )
 
-// decoded is a body with its Content-Encoding undone, plus a way to find
-// which wire byte produced a given decoded byte, so decoded positions can be
-// mapped onto exchange.Chunk arrival times.
 type decoded struct {
-	body []byte
-	// marks[i] says that after consuming marks[i].wire input bytes the
-	// decoder had produced marks[i].dec output bytes. Nil means identity.
+	body  []byte
 	marks []mark
 }
 
 type mark struct{ dec, wire int }
 
-// wireOffset returns the position of the last wire byte the decoder had
-// consumed when it produced decoded byte d.
 func (d decoded) wireOffset(dec int) int {
 	if d.marks == nil {
 		return dec
@@ -43,20 +34,14 @@ func (d decoded) wireOffset(dec int) int {
 	return max(d.marks[i].wire-1, 0)
 }
 
-// decodeResult tells a usable body apart from the two ways of not having one.
 type decodeResult int
 
 const (
 	decodeOK decodeResult = iota
-	// decodeUnsupported: an encoding we do not implement (e.g. br). Not a
-	// sign that anything went wrong with the exchange.
 	decodeUnsupported
-	// decodeCorrupt: a supported encoding whose data does not decode, such
-	// as a stream cut off inside the gzip header.
 	decodeCorrupt
 )
 
-// decodeBody undoes Content-Encoding.
 func decodeBody(body []byte, h http.Header) (decoded, decodeResult) {
 	src := &countingReader{r: bytes.NewReader(body)}
 	var r io.Reader
@@ -81,9 +66,6 @@ func decodeBody(body []byte, h http.Header) (decoded, decodeResult) {
 	return decoded{body: out, marks: marks}, decodeOK
 }
 
-// readMarked drains r in small steps, recording how much input src had
-// consumed after each. A truncated capture fails mid-stream; what decoded so
-// far is kept.
 func readMarked(r io.Reader, src *countingReader) ([]byte, []mark) {
 	var (
 		out   []byte
@@ -105,9 +87,6 @@ func readMarked(r io.Reader, src *countingReader) ([]byte, []mark) {
 	}
 }
 
-// countingReader counts consumed input bytes. It implements io.ByteReader
-// so flate reads it directly, byte by byte, without a read-ahead buffer
-// that would blur the count.
 type countingReader struct {
 	r *bytes.Reader
 	n int

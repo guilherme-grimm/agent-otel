@@ -25,7 +25,6 @@ var _t0 = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 
 func at(ms int) time.Time { return _t0.Add(time.Duration(ms) * time.Millisecond) }
 
-// sink records every placed span with a readable name.
 type sink struct {
 	mu      sync.Mutex
 	started []agentrun.Run
@@ -74,8 +73,6 @@ func (s *sink) RecordCall(_ context.Context, c llm.Call) {
 	s.calls = append(s.calls, c)
 }
 
-// tree renders parent > child edges, sorted, plus a marker for spans outside
-// the expected trace. Parents missing from the export are named by ID.
 func (s *sink) tree(t *testing.T) []string {
 	t.Helper()
 	s.mu.Lock()
@@ -127,7 +124,6 @@ func toolUse(id, name string) func(*event.Event) {
 	return func(e *event.Event) { e.ToolUseID, e.ToolName = id, name }
 }
 
-// bySubagent marks an event as coming from the scenario's only subagent.
 func bySubagent(e *event.Event) { e.AgentID, e.AgentType = "a1", "general-purpose" }
 
 func dur(d time.Duration) func(*event.Event) {
@@ -141,7 +137,6 @@ func call(id, agent string, start, end int, results ...llm.ToolResult) llm.Call 
 	}
 }
 
-// step is one delivery: a hook event or a proxied model call.
 type step struct {
 	hook *event.Event
 	call *llm.Call
@@ -160,8 +155,6 @@ func play(t *testing.T, corr *turns.Correlator, steps []step) {
 	}
 }
 
-// spikeScenario replays spike 0001: a turn whose model spawns a subagent
-// (Glob + Read), then asks for Bash, which permissions deny.
 func spikeScenario() (hooks, calls []step) {
 	hooks = []step{
 		h(hook(event.KindTurnStart, 0)),
@@ -200,9 +193,6 @@ var _spikeTree = []string{
 	"turn > tool Bash denied",
 }
 
-// chronological interleaves calls into hooks by time; late delivers every
-// call only after the hook that follows it, including the last call after
-// the turn's Stop.
 func interleave(hooks, calls []step, late bool) []step {
 	var out []step
 	i := 0
@@ -220,8 +210,6 @@ func interleave(hooks, calls []step, late bool) []step {
 	return append(out, calls[i:]...)
 }
 
-// withLateDenial is the spike tree when the call reporting Bash's error
-// arrives after Stop: Stop already closed the tool as unknown.
 func withLateDenial() []string {
 	out := append([]string(nil), _spikeTree...)
 	out[len(out)-1] = "turn > tool Bash unknown"
@@ -463,7 +451,7 @@ func TestToolMatching(t *testing.T) {
 			play(t, newCorrelator(s, tt.opts...), tt.steps)
 
 			for i := range s.tools {
-				s.tools[i].Ref = span.Ref{} // placement is covered by the tree tests
+				s.tools[i].Ref = span.Ref{}
 			}
 			assert.Equal(t, tt.want, s.tools)
 		})
@@ -611,8 +599,6 @@ func TestReviewRegressions(t *testing.T) {
 			play(t, newCorrelator(s, tt.opts...), tt.steps)
 
 			got := s.tree(t)
-			// The turn root of an open turn is not exported yet; resolve
-			// "missing(...)" parents for readability.
 			for i, e := range got {
 				if strings.HasPrefix(e, "missing(") {
 					got[i] = "turn" + e[strings.Index(e, ")")+1:]
@@ -629,7 +615,7 @@ func TestRunStartsAreReportedWhenTheyHappen(t *testing.T) {
 	s := &sink{}
 	hooks, _ := spikeScenario()
 
-	play(t, newCorrelator(s), hooks[:3]) // turn start, Agent tool start, subagent start
+	play(t, newCorrelator(s), hooks[:3])
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

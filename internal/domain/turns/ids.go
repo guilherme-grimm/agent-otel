@@ -7,10 +7,6 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/dto/span"
 )
 
-// Deterministic IDs: every span's ID is derived from identifiers both
-// ingestion paths know, so spans can be exported the moment they end, in
-// any order, and still assemble into one tree.
-
 func traceID(parts ...string) span.TraceID {
 	var t span.TraceID
 	h := digest(parts)

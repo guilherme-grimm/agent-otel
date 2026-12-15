@@ -27,8 +27,6 @@ var (
 	_t3 = _t0.Add(2 * time.Second)
 )
 
-// Fake identifiers in the same shape Claude Code sends. They must never
-// surface in a parsed Call.
 const (
 	_accountUUID = "00000000-acc0-0000-0000-000000000000"
 	_deviceID    = "devicedevicedevicedevice"
@@ -61,7 +59,6 @@ func sseHeaders() http.Header {
 	return http.Header{"Content-Type": {"text/event-stream; charset=utf-8"}}
 }
 
-// streamExchange builds a successful streamed exchange around body.
 func streamExchange(body []byte) exchange.Exchange {
 	return exchange.Exchange{
 		Method:         http.MethodPost,
@@ -82,7 +79,6 @@ func streamExchange(body []byte) exchange.Exchange {
 	}
 }
 
-// eventTime is the synthetic arrival time of the i-th SSE event.
 func eventTime(i int) time.Time {
 	return _t1.Add(time.Duration(i) * 10 * time.Millisecond)
 }
@@ -106,8 +102,6 @@ func firstDeltaEvent(body []byte) int {
 	return -1
 }
 
-// gzipStream compresses body one SSE event per flush, the way a streaming
-// server does, and returns wire chunks: event i arrives at eventTime(i).
 func gzipStream(t *testing.T, body []byte) ([]byte, []exchange.Chunk) {
 	t.Helper()
 	events := splitEvents(body)
@@ -158,7 +152,7 @@ func TestParse(t *testing.T) {
 				c.Usage = llm.Usage{InputTokens: 2 + 29376, OutputTokens: 356, CacheCreationTokens: 29376, ReasoningTokens: 150}
 				c.FinishReasons = []string{"tool_use"}
 				c.ToolUses = []llm.ToolUse{{ID: "toolu_011f7dWx3KammVzL3uX511Nw", Name: "Agent"}}
-				c.FirstChunk = _t1.Add(10 * time.Millisecond) // first delta at byte 751
+				c.FirstChunk = _t1.Add(10 * time.Millisecond)
 			},
 		},
 		{

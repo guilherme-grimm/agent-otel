@@ -14,7 +14,6 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/dto/event"
 )
 
-// clock is a fake time source tests advance by hand.
 type clock struct {
 	mu  sync.Mutex
 	now time.Time
@@ -51,8 +50,8 @@ func TestProgressSnapshots(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		ticks    []int // clock values (ms) at which Tick runs
-		endAt    int   // ms at which the turn ends; 0 keeps it open
+		ticks    []int
+		endAt    int
 		wantSeqs []int
 	}{
 		{name: "none before the first interval", ticks: []int{4 * minute}},
@@ -101,9 +100,8 @@ func TestProgressSnapshotsAreChildrenWithTheirOwnIDs(t *testing.T) {
 	s := &sink{}
 	corr := turns.New(s, s, s, turns.WithClock(clk.Now), turns.WithPartialInterval(time.Minute))
 	hooks, _ := spikeScenario()
-	play(t, corr, hooks[:3]) // turn, Agent tool, subagent running
+	play(t, corr, hooks[:3])
 
-	// The subagent started at 2.02s: tick past its intervals too.
 	clk.set(63_000)
 	corr.Tick(t.Context())
 	clk.set(123_000)
@@ -130,7 +128,7 @@ func TestCloseInterruptsEverythingOpen(t *testing.T) {
 	s := &sink{}
 	corr := newCorrelator(s)
 	hooks, _ := spikeScenario()
-	play(t, corr, hooks[:4]) // turn, Agent tool, subagent, Glob running
+	play(t, corr, hooks[:4])
 
 	corr.Close(t.Context())
 	corr.Close(t.Context())

@@ -71,8 +71,6 @@ linters:
         - hugeParam # revisit once hot paths exist and are benchmarked
     revive:
       rules:
-        - name: exported
-        - name: package-comments
         - name: var-naming
         - name: receiver-naming
         - name: indent-error-flow
@@ -96,8 +94,6 @@ linters:
       attr-only: true
       no-global: all
     testpackage:
-      # Tests live in package foo_test. Internal tests must be named
-      # *_internal_test.go and explain why at the top of the file.
       skip-regexp: _internal_test\.go
       allow-packages: [main]
     testifylint:

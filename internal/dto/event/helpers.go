@@ -2,8 +2,6 @@ package event
 
 import "fmt"
 
-// Validate checks the invariants every Event must satisfy before it enters
-// the pipeline.
 func Validate(e Event) error {
 	switch e.Kind {
 	case KindToolStart, KindToolEnd:

@@ -13,8 +13,6 @@ import (
 
 var _now = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 
-// Payload shapes as observed from Claude Code 2.1.332 (spike 0001), with
-// identifiers and paths replaced.
 const (
 	_preRoot = `{"session_id":"s1","transcript_path":"/home/u/.claude/x.jsonl","cwd":"/w",
 		"prompt_id":"p1","permission_mode":"default","effort":{"level":"medium"},

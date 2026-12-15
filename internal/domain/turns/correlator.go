@@ -1,7 +1,3 @@
-// Package turns assembles hook and proxy telemetry into one trace per user
-// turn: the turn is the root invoke_agent span, model calls and tool calls
-// are its children, and each subagent is an invoke_agent span under the tool
-// call that spawned it, with its own model and tool calls inside.
 package turns
 
 import (
@@ -21,46 +17,30 @@ import (
 const (
 	_defaultSessionTTL = 24 * time.Hour
 	_defaultMaxSession = 10_000
-	// _agentGrace keeps an ended subagent's placement for late model calls.
-	_agentGrace = 10 * time.Minute
-	// _defaultMaxAgents caps running subagents per session.
-	_defaultMaxAgents = 1000
-	// _recentTurns is how many closed turns per session still accept late
-	// model calls (proxy observation is asynchronous).
-	_recentTurns = 8
-	_sweepEvery  = time.Minute
+	_agentGrace        = 10 * time.Minute
+	_defaultMaxAgents  = 1000
+	_recentTurns       = 8
+	_sweepEvery        = time.Minute
 )
 
-// _spawnTools are tool names that start a subagent.
 var _spawnTools = map[string]bool{"Agent": true, "Task": true}
 
-// Option configures a Correlator.
 type Option func(*Correlator)
 
-// WithClock replaces time.Now. For tests.
 func WithClock(now func() time.Time) Option { return func(c *Correlator) { c.now = now } }
 
-// WithSessionTTL sets how long an idle session's state is kept.
 func WithSessionTTL(d time.Duration) Option { return func(c *Correlator) { c.sessionTTL = d } }
 
-// WithMaxSessions caps tracked sessions; the least recently seen go first.
 func WithMaxSessions(n int) Option { return func(c *Correlator) { c.maxSessions = n } }
 
-// WithPartialInterval enables progress snapshots of open turns and
-// subagents every d (0 disables them).
 func WithPartialInterval(d time.Duration) Option { return func(c *Correlator) { c.partialEvery = d } }
 
-// WithMaxAgents caps running subagents per session; the oldest are closed
-// as interrupted.
 func WithMaxAgents(n int) Option { return func(c *Correlator) { c.maxAgents = n } }
 
-// WithToolOptions configures the embedded tool start/end matcher.
 func WithToolOptions(opts ...ToolOption) Option {
 	return func(c *Correlator) { c.toolOpts = append(c.toolOpts, opts...) }
 }
 
-// Correlator is an event.Sink for hook events and an llm.Recorder for proxy
-// calls. It places every span in its turn's trace and forwards it.
 type Correlator struct {
 	calls llm.Recorder
 	tools tool.Recorder
@@ -86,12 +66,9 @@ type session struct {
 	lastSeen time.Time
 	turn     *openRun
 	prevTurn span.Ref
-	// recent are the last closed turns, newest last, kept so model calls
-	// observed after their turn's Stop still land in it.
-	recent []closedRun
-	agents map[string]*agentState
-	// spawns are Agent tool calls waiting for their SubagentStart, FIFO.
-	spawns []spawn
+	recent   []closedRun
+	agents   map[string]*agentState
+	spawns   []spawn
 }
 
 type spawn struct {
@@ -100,11 +77,10 @@ type spawn struct {
 }
 
 type openRun struct {
-	ref    span.Ref
-	turnID string
-	start  time.Time
-	links  []span.Ref
-	// partials counts progress snapshots exported so far.
+	ref      span.Ref
+	turnID   string
+	start    time.Time
+	links    []span.Ref
 	partials int
 }
 
@@ -116,7 +92,7 @@ type closedRun struct {
 type agentState struct {
 	run   openRun
 	typ   string
-	ended time.Time // zero while running
+	ended time.Time
 }
 
 var (
@@ -124,7 +100,6 @@ var (
 	_ llm.Recorder = (*Correlator)(nil)
 )
 
-// New returns a Correlator forwarding placed spans to the recorders.
 func New(calls llm.Recorder, tools tool.Recorder, runs agentrun.Recorder, opts ...Option) *Correlator {
 	c := &Correlator{
 		calls:       calls,
@@ -143,7 +118,6 @@ func New(calls llm.Recorder, tools tool.Recorder, runs agentrun.Recorder, opts .
 	return c
 }
 
-// output collects what to record once the lock is released.
 type output struct {
 	started []agentrun.Run
 	runs    []agentrun.Run
@@ -166,8 +140,6 @@ func (c *Correlator) flush(ctx context.Context, out output) {
 	}
 }
 
-// Run ticks until ctx ends: it evicts idle sessions without waiting for
-// traffic and, when enabled, exports progress snapshots of open runs.
 func (c *Correlator) Run(ctx context.Context) {
 	every := _sweepEvery
 	if c.partialEvery > 0 {
@@ -185,12 +157,11 @@ func (c *Correlator) Run(ctx context.Context) {
 	}
 }
 
-// Tick evicts idle sessions and exports due progress snapshots.
 func (c *Correlator) Tick(ctx context.Context) {
 	c.mu.Lock()
 	var out output
 	if !c.closed {
-		c.lastSweep = time.Time{} // force
+		c.lastSweep = time.Time{}
 		c.sweepLocked(&out)
 		if c.partialEvery > 0 {
 			c.snapshotLocked(&out)
@@ -200,8 +171,6 @@ func (c *Correlator) Tick(ctx context.Context) {
 	c.flush(ctx, out)
 }
 
-// Close ends every open turn, subagent and tool as interrupted, so nothing
-// is left without its root span at shutdown. Later events are ignored.
 func (c *Correlator) Close(ctx context.Context) {
 	c.mu.Lock()
 	var out output
@@ -217,8 +186,6 @@ func (c *Correlator) Close(ctx context.Context) {
 	c.flush(ctx, out)
 }
 
-// snapshotLocked exports a progress span for each run that crossed its next
-// interval since the last one.
 func (c *Correlator) snapshotLocked(out *output) {
 	now := c.now()
 	due := func(r *openRun) bool {
@@ -241,8 +208,6 @@ func (c *Correlator) snapshotLocked(out *output) {
 	}
 }
 
-// partialRun turns a run into its seq-th progress snapshot: a child span of
-// the run with its own deterministic ID.
 func partialRun(r agentrun.Run, seq int, now time.Time) agentrun.Run {
 	r.Ref = span.Ref{
 		TraceID:  r.Ref.TraceID,
@@ -253,7 +218,6 @@ func partialRun(r agentrun.Run, seq int, now time.Time) agentrun.Run {
 	return r
 }
 
-// Emit implements event.Sink.
 func (c *Correlator) Emit(ctx context.Context, e event.Event) error {
 	c.mu.Lock()
 	if c.closed {
@@ -291,9 +255,6 @@ func (c *Correlator) Emit(ctx context.Context, e event.Event) error {
 	return nil
 }
 
-// RecordCall implements llm.Recorder: it places a proxied model call and
-// closes tools the call reports as failed that never sent an end hook (a
-// tool denied by permissions only shows up as an error tool_result).
 func (c *Correlator) RecordCall(ctx context.Context, call llm.Call) {
 	c.mu.Lock()
 	var out output
@@ -312,18 +273,12 @@ func (c *Correlator) RecordCall(ctx context.Context, call llm.Call) {
 	c.flush(ctx, out)
 }
 
-// emitToolLocked places a finished tool call and forgets it as a spawn: an
-// Agent call that ended without starting a subagent must not hand its
-// placement to the next subagent.
 func (c *Correlator) emitToolLocked(s *session, call tool.Call, out *output) {
 	call.Ref = c.toolRefLocked(s, call.ID, call.TurnID, call.AgentID)
 	out.tools = append(out.tools, call)
 	s.spawns = slices.DeleteFunc(s.spawns, func(sp spawn) bool { return sp.toolUseID == call.ID })
 }
 
-// outcomeOf classifies a tool closed by a later request's result. Such a
-// tool never sent an end hook; execution failures do (PostToolUseFailure),
-// so an error result here means the tool was denied, not run.
 func outcomeOf(tr llm.ToolResult) tool.Outcome {
 	if tr.IsError {
 		return tool.OutcomeDenied
@@ -347,7 +302,6 @@ func (c *Correlator) sessionLocked(id, harness string, at time.Time, out *output
 
 func (c *Correlator) turnStartLocked(s *session, e event.Event, out *output) {
 	if s.turn != nil {
-		// A new prompt without a Stop: the previous turn was abandoned.
 		out.runs = append(out.runs, c.endTurnLocked(s, e.Time, true, out))
 	}
 	key := e.TurnID
@@ -376,7 +330,6 @@ func (c *Correlator) turnEndLocked(s *session, e event.Event, out *output) {
 	out.runs = append(out.runs, c.endTurnLocked(s, e.Time, false, out))
 }
 
-// endTurnLocked closes the open turn, and tools still open in it.
 func (c *Correlator) endTurnLocked(s *session, at time.Time, interrupted bool, out *output) agentrun.Run {
 	t := s.turn
 	closedTools := c.open.closeTurn(s.id, t.turnID, at)
@@ -409,7 +362,7 @@ func (c *Correlator) subagentStartLocked(s *session, e event.Event, out *output)
 	case e.TurnID != "":
 		ref.TraceID, ref.ParentID = turnTrace(s.id, e.TurnID), turnSpan(s.id, e.TurnID)
 	default:
-		ref.TraceID = traceID("agent", s.id, e.AgentID) // orphan: its own trace
+		ref.TraceID = traceID("agent", s.id, e.AgentID)
 	}
 	a := &agentState{
 		run: openRun{ref: ref, turnID: e.TurnID, start: e.Time},
@@ -420,7 +373,6 @@ func (c *Correlator) subagentStartLocked(s *session, e event.Event, out *output)
 	out.started = append(out.started, started)
 }
 
-// capAgentsLocked closes the oldest running subagents beyond the cap.
 func (c *Correlator) capAgentsLocked(s *session, at time.Time, out *output) {
 	for {
 		var oldestID string
@@ -460,8 +412,6 @@ func agentRun(s *session, id string, a *agentState, at time.Time, interrupted bo
 	}
 }
 
-// toolRefLocked places a tool call under the agent that ran it: a known
-// subagent, else the turn it belongs to.
 func (c *Correlator) toolRefLocked(s *session, toolUseID, turnID, agentID string) span.Ref {
 	ref := span.Ref{SpanID: toolSpan(toolUseID)}
 	if a, ok := s.agents[agentID]; ok && agentID != "" {
@@ -479,8 +429,6 @@ func (c *Correlator) toolRefLocked(s *session, toolUseID, turnID, agentID string
 	return ref
 }
 
-// callRefLocked places a model call under its subagent, else the session's
-// open turn. Calls outside any turn stay uncorrelated roots.
 func (c *Correlator) callRefLocked(s *session, call llm.Call) span.Ref {
 	id := call.ResponseID
 	if id == "" {
@@ -491,8 +439,6 @@ func (c *Correlator) callRefLocked(s *session, call llm.Call) span.Ref {
 		ref.TraceID, ref.ParentID = a.run.ref.TraceID, a.run.ref.SpanID
 		return ref
 	}
-	// Proxy observation is asynchronous: a turn's last call can arrive
-	// after its Stop, so place calls by when they started.
 	if s.turn != nil && !call.Start.Before(s.turn.start) {
 		ref.TraceID, ref.ParentID = s.turn.ref.TraceID, s.turn.ref.SpanID
 		return ref
@@ -518,8 +464,6 @@ func (c *Correlator) closeSessionLocked(s *session, at time.Time, out *output) {
 	}
 }
 
-// sweepLocked evicts idle sessions (closing their open runs as
-// interrupted) and forgets subagents that ended a while ago.
 func (c *Correlator) sweepLocked(out *output) {
 	now := c.now()
 	if now.Sub(c.lastSweep) < _sweepEvery && len(c.sessions) <= c.maxSessions {
@@ -541,8 +485,6 @@ func (c *Correlator) sweepLocked(out *output) {
 	c.evictOverflowLocked(nil, out)
 }
 
-// evictOverflowLocked drops the least recently seen sessions beyond the
-// cap, never keep (the session being created).
 func (c *Correlator) evictOverflowLocked(keep *session, out *output) {
 	for len(c.sessions) > c.maxSessions {
 		var oldest *session
@@ -559,7 +501,6 @@ func (c *Correlator) evictOverflowLocked(keep *session, out *output) {
 	}
 }
 
-// Sessions reports how many sessions are tracked.
 func (c *Correlator) Sessions() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()

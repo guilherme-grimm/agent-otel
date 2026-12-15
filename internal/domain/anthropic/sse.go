@@ -4,15 +4,12 @@ import (
 	"bytes"
 )
 
-// sseEvent is one server-sent event with the byte offset where it starts.
 type sseEvent struct {
 	offset int
 	name   string
 	data   []byte
 }
 
-// splitSSE splits a (possibly truncated) event stream into events. A final
-// event without its terminating blank line is dropped as incomplete.
 func splitSSE(body []byte) []sseEvent {
 	var (
 		events []sseEvent
@@ -23,7 +20,7 @@ func splitSSE(body []byte) []sseEvent {
 	for pos := 0; pos < len(body); {
 		end := bytes.IndexByte(body[pos:], '\n')
 		if end < 0 {
-			break // incomplete trailing line
+			break
 		}
 		line := bytes.TrimSuffix(body[pos:pos+end], []byte("\r"))
 		lineStart := pos

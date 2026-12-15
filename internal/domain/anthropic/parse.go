@@ -1,5 +1,3 @@
-// Package anthropic turns observed Anthropic Messages API exchanges into
-// normalized llm.Call values. It never retains prompt or completion content.
 package anthropic
 
 import (
@@ -22,9 +20,6 @@ const (
 	_errIncomplete = "incomplete_response"
 )
 
-// Parse converts an exchange into a Call. It returns llm.ErrNotACall for
-// exchanges that are not model invocations. Malformed or truncated bodies
-// never fail: the Call carries whatever could be extracted.
 func Parse(ex exchange.Exchange) (llm.Call, error) {
 	if ex.Method != http.MethodPost || strings.TrimSuffix(ex.Path, "/") != _messagesPath {
 		return llm.Call{}, llm.ErrNotACall
@@ -49,8 +44,6 @@ func Parse(ex exchange.Exchange) (llm.Call, error) {
 	default:
 		parseJSONResponse(&c, ex)
 	}
-	// Anthropic reports input_tokens without cached tokens; OTel semantics
-	// (and llm.Usage) count all of them.
 	c.Usage.InputTokens += c.Usage.CacheReadTokens + c.Usage.CacheCreationTokens
 	if c.ErrorType == "" && ex.Status >= http.StatusBadRequest {
 		c.ErrorType = "http_" + strconv.Itoa(ex.Status)
@@ -93,9 +86,6 @@ func parseRequest(c *llm.Call, ex exchange.Exchange) {
 	c.ToolResults = toolResults(req)
 }
 
-// toolResults returns the results answering the latest assistant turn.
-// System messages may be interleaved, so everything after the last
-// assistant message is scanned.
 func toolResults(req request) []llm.ToolResult {
 	last := -1
 	for i, m := range req.Messages {
@@ -107,7 +97,7 @@ func toolResults(req request) []llm.ToolResult {
 	for _, m := range req.Messages[last+1:] {
 		var blocks []contentBlock
 		if m.Role != "user" || json.Unmarshal(m.Content, &blocks) != nil {
-			continue // other roles, or plain string content
+			continue
 		}
 		for _, b := range blocks {
 			if b.Type == "tool_result" && b.ToolUseID != "" {
@@ -118,9 +108,6 @@ func toolResults(req request) []llm.ToolResult {
 	return out
 }
 
-// sessionFromMetadata extracts only session_id from Claude Code's
-// metadata.user_id, a JSON string that also holds account and device IDs.
-// Nothing else is kept.
 func sessionFromMetadata(userID string) string {
 	var meta struct {
 		SessionID string `json:"session_id"`
@@ -145,8 +132,6 @@ type usage struct {
 	} `json:"output_tokens_details"`
 }
 
-// apply overwrites the fields present in u: message_delta usage is
-// cumulative, so later values supersede earlier ones.
 func (u *usage) apply(dst *llm.Usage) {
 	if u == nil {
 		return
@@ -197,8 +182,6 @@ type streamEvent struct {
 }
 
 func parseStream(c *llm.Call, ex exchange.Exchange) {
-	// A capped capture explains a missing message_stop; a failed exchange
-	// does not get that excuse.
 	captureOnly := ex.ResponseTruncated && ex.Err == nil
 	failed := func() bool {
 		return c.ErrorType == "" && !captureOnly && ex.Status < http.StatusBadRequest
@@ -311,8 +294,6 @@ func parseJSONResponse(c *llm.Call, ex exchange.Exchange) {
 	}
 }
 
-// chunkTime returns when the byte at offset arrived: the time of the last
-// chunk starting at or before it.
 func chunkTime(chunks []exchange.Chunk, offset int) time.Time {
 	i := sort.Search(len(chunks), func(i int) bool { return chunks[i].Offset > offset })
 	if i == 0 {
