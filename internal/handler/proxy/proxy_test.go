@@ -25,7 +25,6 @@ import (
 
 const _wait = 2 * time.Second
 
-// recorder is an Observer that forwards exchanges to a channel.
 type recorder struct{ ch chan exchange.Exchange }
 
 func newRecorder() *recorder { return &recorder{ch: make(chan exchange.Exchange, 64)} }
@@ -43,7 +42,6 @@ func (r *recorder) next(t *testing.T) exchange.Exchange {
 	}
 }
 
-// setup starts upstream and a proxy in front of it, returning the proxy URL.
 func setup(
 	t *testing.T, upstream http.Handler, obs exchange.Observer, opts ...proxy.Option,
 ) (string, *proxy.Handler) {
@@ -57,7 +55,6 @@ func setup(
 	return front(t, u, obs, opts...)
 }
 
-// front starts a proxy to u and closes it at the end of the test.
 func front(
 	t *testing.T, u *url.URL, obs exchange.Observer, opts ...proxy.Option,
 ) (string, *proxy.Handler) {
@@ -74,7 +71,6 @@ func front(
 	return srv.URL, h
 }
 
-// closedPort returns a URL nothing listens on.
 func closedPort(t *testing.T) *url.URL {
 	t.Helper()
 	var lc net.ListenConfig
@@ -99,8 +95,6 @@ type result struct {
 	body   string
 }
 
-// roundTrip sends a request and returns the response with its body fully
-// read and closed.
 func roundTrip(t *testing.T, method, target, body string, hdr http.Header) result {
 	t.Helper()
 	resp, err := http.DefaultClient.Do(request(t, method, target, body, hdr))
@@ -115,7 +109,6 @@ func flush(w http.ResponseWriter) {
 	_ = http.NewResponseController(w).Flush()
 }
 
-// echo replies with the request body and records what upstream saw.
 type echo struct {
 	mu   sync.Mutex
 	path string
@@ -507,7 +500,7 @@ func TestEarlyResponseMarksRequestCaptureIncomplete(t *testing.T) {
 	t.Parallel()
 
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "unauthorized", http.StatusUnauthorized) // body never read
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
 	})
 	rec := newRecorder()
 	base, _ := setup(t, upstream, rec, proxy.WithLogger(slog.New(slog.DiscardHandler)))
@@ -605,7 +598,5 @@ func TestQueueByteBudget(t *testing.T) {
 		roundTrip(t, http.MethodPost, base+"/v1/messages", strings.Repeat("x", 200), nil)
 	}
 
-	// Each exchange holds 400 bytes (request + echoed response). Bytes count
-	// until observed, so two fit the 1024 byte budget and three are dropped.
 	assert.Eventually(t, func() bool { return h.Dropped() == 3 }, _wait, 10*time.Millisecond)
 }

@@ -1,7 +1,3 @@
-// Package config loads the static, startup-time configuration.
-//
-// Feature flags are deliberately dumb: they are read once at startup from the
-// environment and never change at runtime. Changing a flag means a redeploy.
 package config
 
 import (
@@ -15,13 +11,10 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/buildinfo"
 )
 
-// ErrInvalid reports a configuration that parsed but is not usable.
 var ErrInvalid = errors.New("config: invalid")
 
-// LookupFunc resolves an environment variable. os.LookupEnv satisfies it.
 type LookupFunc func(key string) (string, bool)
 
-// FieldError reports a single environment variable that failed to parse.
 type FieldError struct {
 	Key string
 	Err error
@@ -35,27 +28,18 @@ func (e *FieldError) Unwrap() error {
 	return e.Err
 }
 
-// Features toggles whole subsystems. Each flag maps to one env variable.
 type Features struct {
-	// Proxy enables the LLM API reverse proxy ingestor.
-	Proxy bool
-	// Hooks enables the harness hook event ingestor.
-	Hooks bool
-	// ContentCapture exports prompts and tool I/O as logs.
+	Proxy          bool
+	Hooks          bool
 	ContentCapture bool
-	// PartialSpans periodically flushes long-running spans as partial spans.
-	PartialSpans bool
+	PartialSpans   bool
 }
 
-// Config is the full sidecar configuration.
 type Config struct {
-	ListenAddr   string
-	OTLPEndpoint string
-	// AnthropicUpstream is where the proxy forwards Anthropic API traffic.
-	AnthropicUpstream string
-	// HookEndpoint is the sidecar base URL the hook client posts to.
-	HookEndpoint string
-	// HookTimeout bounds one hook client call, on the agent's hot path.
+	ListenAddr          string
+	OTLPEndpoint        string
+	AnthropicUpstream   string
+	HookEndpoint        string
 	HookTimeout         time.Duration
 	LogLevel            slog.Level
 	PartialSpanInterval time.Duration
@@ -63,7 +47,6 @@ type Config struct {
 	Features            Features
 }
 
-// Default returns the configuration used when no variables are set.
 func Default() Config {
 	return Config{
 		ListenAddr:          "127.0.0.1:4820",
@@ -83,8 +66,6 @@ func Default() Config {
 	}
 }
 
-// Load builds a Config from Default overridden by prefixed environment
-// variables (see buildinfo.EnvPrefix), then validates it.
 func Load(lookup LookupFunc) (Config, error) {
 	cfg := Default()
 	l := loader{lookup: lookup, prefix: buildinfo.EnvPrefix()}
@@ -111,7 +92,6 @@ func Load(lookup LookupFunc) (Config, error) {
 	return cfg, nil
 }
 
-// Validate checks cross-field invariants.
 func (c Config) Validate() error {
 	var errs []error
 	if c.ListenAddr == "" {
@@ -140,10 +120,7 @@ func (c Config) Validate() error {
 	return errors.Join(errs...)
 }
 
-// ParseHTTPURL parses and checks an absolute http(s) URL; what names it in
-// errors.
 func ParseHTTPURL(what, raw string) (*url.URL, error) {
-	// Errors never echo raw: it may embed credentials (user:pass@host).
 	u, err := url.Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s is not a valid URL", ErrInvalid, what)

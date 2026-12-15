@@ -1,5 +1,3 @@
-// Package logobserver is an exchange.Observer that logs a one-line summary
-// of every proxied exchange at debug level. It never logs headers or bodies.
 package logobserver
 
 import (
@@ -9,17 +7,14 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/dto/exchange"
 )
 
-// Observer logs exchange summaries.
 type Observer struct {
 	logger *slog.Logger
 }
 
-// New returns an Observer writing to logger.
 func New(logger *slog.Logger) *Observer {
 	return &Observer{logger: logger}
 }
 
-// Observe logs one exchange.
 func (o *Observer) Observe(ctx context.Context, ex exchange.Exchange) {
 	attrs := []slog.Attr{
 		slog.String("method", ex.Method),

@@ -18,8 +18,6 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/handler/hookapi"
 )
 
-// fakeNormalizer maps payload text to outcomes so the handler is tested in
-// isolation from any harness format.
 type fakeNormalizer struct{}
 
 func (fakeNormalizer) Normalize(raw []byte, received time.Time) (event.Event, error) {

@@ -1,6 +1,3 @@
-// Internal test package for the same reason as main_test.go: package main
-// cannot be imported. The settings logic itself is tested black-box in
-// internal/domain/claudesettings.
 package main
 
 import (
@@ -60,8 +57,8 @@ func TestSetup(t *testing.T) {
 		existing   string
 		sidecarUp  bool
 		wantCode   int
-		wantFile   string // relative to home ("~/") or cwd ("./")
-		wantBase   string // expected env.ANTHROPIC_BASE_URL; "-" means absent
+		wantFile   string
+		wantBase   string
 		wantOut    []string
 		wantNoFile bool
 		proxyOff   bool

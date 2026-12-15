@@ -1,7 +1,3 @@
-// Internal test package on purpose: package main cannot be imported, so a
-// black-box main_test package has no way to reach run(). Only the CLI
-// dispatch and the shutdown sequence are tested here; all other logic lives
-// in importable internal/ packages with external _test suites.
 package main
 
 import (
@@ -99,7 +95,7 @@ func TestShutdownFlushesTelemetryEvenWhenStreamsOutlastTheBudget(t *testing.T) {
 					w.WriteHeader(http.StatusOK)
 					_ = http.NewResponseController(w).Flush()
 					close(started)
-					<-r.Context().Done() // a stream that never ends on its own
+					<-r.Context().Done()
 				}),
 			}
 			var lc net.ListenConfig
@@ -117,7 +113,7 @@ func TestShutdownFlushesTelemetryEvenWhenStreamsOutlastTheBudget(t *testing.T) {
 						return
 					}
 					defer resp.Body.Close()
-					_, _ = io.Copy(io.Discard, resp.Body) // keep streaming until the server cuts us off
+					_, _ = io.Copy(io.Discard, resp.Body)
 				}()
 				<-started
 			}
@@ -160,7 +156,7 @@ func TestHookSubcommand(t *testing.T) {
 			t.Parallel()
 
 			got := make(chan string, 1)
-			endpoint := "http://127.0.0.1:1" // nothing listens on port 1
+			endpoint := "http://127.0.0.1:1"
 			if tt.sidecarUp {
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					b, _ := io.ReadAll(r.Body)
@@ -192,7 +188,6 @@ func TestHookSubcommand(t *testing.T) {
 	}
 }
 
-// blockingReader never returns, like a harness that keeps stdin open.
 type blockingReader struct{ release chan struct{} }
 
 func (b blockingReader) Read([]byte) (int, error) {

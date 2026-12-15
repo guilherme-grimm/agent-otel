@@ -61,7 +61,7 @@ func TestSend(t *testing.T) {
 					http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
 					return
 				}
-				w.WriteHeader(http.StatusAccepted) // must never be reached
+				w.WriteHeader(http.StatusAccepted)
 			}),
 			wantErr: true,
 		},

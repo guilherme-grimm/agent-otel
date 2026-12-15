@@ -16,7 +16,6 @@ const (
 	_toolDeniedType = "tool_denied"
 )
 
-// ToolRecorder exports each completed tool call as an execute_tool span.
 type ToolRecorder struct {
 	tracing *Tracing
 	metrics *Metrics
@@ -24,13 +23,10 @@ type ToolRecorder struct {
 
 var _ tool.Recorder = (*ToolRecorder)(nil)
 
-// NewToolRecorder returns a recorder exporting spans through tracing and,
-// when metrics is non-nil, measurements with the span as exemplar.
 func NewToolRecorder(tracing *Tracing, metrics *Metrics) *ToolRecorder {
 	return &ToolRecorder{tracing: tracing, metrics: metrics}
 }
 
-// RecordTool implements tool.Recorder.
 func (r *ToolRecorder) RecordTool(ctx context.Context, c tool.Call) {
 	ctx, opts := startOptions(ctx, c.Ref)
 	opts = append(opts,

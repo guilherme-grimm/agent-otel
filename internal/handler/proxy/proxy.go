@@ -1,9 +1,3 @@
-// Package proxy is a transparent, fail-open reverse proxy for LLM APIs.
-//
-// It streams requests and responses through untouched and without added
-// buffering, while teeing capped copies of both bodies into an
-// exchange.Exchange that is handed to an Observer off the request path.
-// Nothing on the observation side can fail or slow a proxied request.
 package proxy
 
 import (
@@ -25,7 +19,6 @@ const (
 	_defaultQueueBytes = 256 << 20
 )
 
-// Option configures a Handler.
 type Option func(*options)
 
 type options struct {
@@ -37,27 +30,18 @@ type options struct {
 	queueBytes int64
 }
 
-// WithLogger sets the logger. Headers are never logged.
 func WithLogger(l *slog.Logger) Option { return func(o *options) { o.logger = l } }
 
-// WithTransport sets the upstream RoundTripper.
 func WithTransport(rt http.RoundTripper) Option { return func(o *options) { o.transport = rt } }
 
-// WithMaxCapture caps how many bytes of each body are captured.
 func WithMaxCapture(n int) Option { return func(o *options) { o.maxCapture = n } }
 
-// WithMaxChunks caps how many response chunk timestamps are recorded.
 func WithMaxChunks(n int) Option { return func(o *options) { o.maxChunks = n } }
 
-// WithQueueSize sets how many completed exchanges may wait for the Observer
-// before new ones are dropped.
 func WithQueueSize(n int) Option { return func(o *options) { o.queueSize = n } }
 
-// WithQueueBytes caps the total captured body bytes held by exchanges that
-// are queued or being observed. Exchanges that would exceed it are dropped.
 func WithQueueBytes(n int64) Option { return func(o *options) { o.queueBytes = n } }
 
-// Handler is the proxy. Create it with New and release it with Close.
 type Handler struct {
 	rp         *httputil.ReverseProxy
 	dispatch   *dispatcher
@@ -66,8 +50,6 @@ type Handler struct {
 	maxChunks  int
 }
 
-// New returns a proxy forwarding to upstream. ctx bounds the background
-// observer worker: canceling it aborts in-flight observations.
 func New(ctx context.Context, upstream *url.URL, obs exchange.Observer, opts ...Option) *Handler {
 	o := options{
 		logger:     slog.New(slog.DiscardHandler),
@@ -98,7 +80,6 @@ func New(ctx context.Context, upstream *url.URL, obs exchange.Observer, opts ...
 	return h
 }
 
-// ServeHTTP proxies one request.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	st := &state{
 		start:  time.Now(),
@@ -117,20 +98,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), stateKey{}, st)))
 }
 
-// Dropped reports how many exchanges were dropped because the observer
-// could not keep up or the handler was closed.
 func (h *Handler) Dropped() uint64 {
 	return h.dispatch.dropped.Load()
 }
 
-// Close stops observation and waits for queued exchanges to be observed, or
-// for ctx to end. The proxy keeps forwarding traffic after Close.
 func (h *Handler) Close(ctx context.Context) error {
 	return h.dispatch.close(ctx)
 }
 
 func (h *Handler) modifyResponse(resp *http.Response) (err error) {
-	// Fail-open: a bug in our bookkeeping must never fail the request.
 	defer func() {
 		if rec := recover(); rec != nil {
 			h.logger.Error("proxy: observation setup panicked", slog.Any("panic", rec))
@@ -146,8 +122,6 @@ func (h *Handler) modifyResponse(resp *http.Response) (err error) {
 	st.respHdr = exchange.RedactHeader(resp.Header)
 	st.headers = time.Now()
 	if resp.StatusCode == http.StatusSwitchingProtocols {
-		// The upgraded body must stay an io.ReadWriteCloser for the tunnel;
-		// record the handshake and leave the connection alone.
 		h.finish(st, nil, nil)
 		return nil
 	}
@@ -161,16 +135,11 @@ func (h *Handler) modifyResponse(resp *http.Response) (err error) {
 	return nil
 }
 
-// rewrite targets upstream while keeping the client's raw query, which
-// ReverseProxy would otherwise strip of parameters it cannot parse.
 func rewrite(r *httputil.ProxyRequest, upstream *url.URL) {
 	r.SetURL(upstream)
 	r.Out.URL.RawQuery = r.In.URL.RawQuery
 }
 
-// defaultTransport is http.DefaultTransport without transparent
-// compression, so upstream sees exactly the client's Accept-Encoding and
-// the client receives exactly upstream's bytes.
 func defaultTransport() http.RoundTripper {
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
@@ -207,7 +176,6 @@ func (h *Handler) finish(st *state, resp *responseTee, err error) {
 
 type stateKey struct{}
 
-// state accumulates one exchange across the proxy callbacks.
 type state struct {
 	start   time.Time
 	headers time.Time

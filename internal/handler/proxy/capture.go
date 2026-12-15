@@ -12,7 +12,6 @@ import (
 
 var errClosedEarly = errors.New("proxy: response body closed before EOF")
 
-// capture is a size-capped, concurrency-safe byte sink. Writes never fail.
 type capture struct {
 	mu        sync.Mutex
 	buf       []byte
@@ -44,15 +43,10 @@ func (c *capture) snapshot() ([]byte, bool) {
 	return c.buf, c.truncated
 }
 
-// requestTee copies the request body into a capture as upstream reads it.
-// The transport may still be reading when the response completes, so state
-// is locked, and a body upstream never finished reading is reported as
-// truncated.
 type requestTee struct {
 	body    io.ReadCloser
 	capture *capture
-	// length is the declared Content-Length, or -1 if unknown.
-	length int64
+	length  int64
 
 	mu       sync.Mutex
 	read     int64
@@ -82,9 +76,6 @@ func (t *requestTee) snapshot() ([]byte, bool) {
 	return b, truncated || !t.complete
 }
 
-// responseTee copies the response body into a capture as the client reads
-// it, recording chunk arrival times, and fires done exactly once when the
-// body ends: at EOF, on a read error, or when closed early.
 type responseTee struct {
 	body      io.ReadCloser
 	capture   *capture

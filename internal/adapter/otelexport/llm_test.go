@@ -18,8 +18,6 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/dto/llm"
 )
 
-// recordingExporter keeps exported spans and survives Shutdown, unlike the
-// SDK's in-memory exporter, so tests can assert what a flush delivered.
 type recordingExporter struct {
 	mu       sync.Mutex
 	spans    []sdktrace.ReadOnlySpan
@@ -211,7 +209,6 @@ func TestShutdownFlushesBatchesAndIsIdempotent(t *testing.T) {
 	t.Parallel()
 
 	exp := &recordingExporter{}
-	// Batching with a timer that cannot fire during the test.
 	tracing := otelexport.NewTracing(exp, otelexport.WithBatchOptions(
 		sdktrace.WithBatchTimeout(time.Hour), sdktrace.WithMaxExportBatchSize(1000)))
 	rec := otelexport.NewCallRecorder(tracing, nil)

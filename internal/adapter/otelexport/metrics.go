@@ -24,16 +24,11 @@ import (
 
 const _defaultMetricInterval = 15 * time.Second
 
-// Metric attribute keys. Every metric label must be one of AllowedMetricKeys:
-// all are low-cardinality. The harness is the resource's service.name, and
-// session, turn, agent and tool_use ids never become labels; exemplars link
-// measurements to their spans instead.
 const (
 	attrOutcome = attribute.Key("agent.outcome")
 	attrCacheOp = attribute.Key("agent.cache.op")
 )
 
-// AllowedMetricKeys is the closed set of metric attribute keys.
 var AllowedMetricKeys = map[attribute.Key]bool{
 	semconv.GenAIOperationNameKey: true,
 	semconv.GenAIProviderNameKey:  true,
@@ -47,16 +42,12 @@ var AllowedMetricKeys = map[attribute.Key]bool{
 	attrCacheOp:                   true,
 }
 
-// Bucket boundaries: GenAI semconv recommendations for tokens and model
-// latency; tools and agent runs span milliseconds to tens of minutes.
 var (
 	_tokenBuckets = []float64{1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864}
 	_llmBuckets   = []float64{0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92}
 	_runBuckets   = []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600}
 )
 
-// NewOTLPMetricExporter returns an OTLP/HTTP metric exporter for a collector
-// base endpoint such as http://localhost:4318.
 func NewOTLPMetricExporter(ctx context.Context, endpoint string) (sdkmetric.Exporter, error) {
 	exp, err := otlpmetrichttp.New(ctx,
 		otlpmetrichttp.WithEndpointURL(strings.TrimSuffix(endpoint, "/")+"/v1/metrics"))
@@ -66,22 +57,16 @@ func NewOTLPMetricExporter(ctx context.Context, endpoint string) (sdkmetric.Expo
 	return exp, nil
 }
 
-// MetricsOption configures Metrics.
 type MetricsOption func(*Metrics)
 
-// WithMetricReader replaces the periodic OTLP reader factory. For tests:
-// a ManualReader per service lets them collect deterministically.
 func WithMetricReader(newReader func(service string) sdkmetric.Reader) MetricsOption {
 	return func(m *Metrics) { m.newReader = newReader }
 }
 
-// WithMetricInterval sets the export interval of the periodic reader.
 func WithMetricInterval(d time.Duration) MetricsOption {
 	return func(m *Metrics) { m.interval = d }
 }
 
-// Metrics hands out instruments per monitored service (harness), each on its
-// own MeterProvider so the harness is the service.name, sharing one exporter.
 type Metrics struct {
 	exporter  sdkmetric.Exporter
 	interval  time.Duration
@@ -93,8 +78,6 @@ type Metrics struct {
 	closed    bool
 }
 
-// NewMetrics returns Metrics exporting to exp (nil when a test supplies its
-// own readers). Call Shutdown to flush.
 func NewMetrics(exp sdkmetric.Exporter, opts ...MetricsOption) *Metrics {
 	m := &Metrics{
 		exporter:  exp,
@@ -111,7 +94,6 @@ func NewMetrics(exp sdkmetric.Exporter, opts ...MetricsOption) *Metrics {
 	return m
 }
 
-// Shutdown flushes every provider, then the shared exporter. Idempotent.
 func (m *Metrics) Shutdown(ctx context.Context) error {
 	m.mu.Lock()
 	if m.closed {
@@ -183,8 +165,6 @@ type instruments struct {
 	toolDuration  metric.Float64Histogram
 }
 
-// newInstruments creates every instrument. Creation only fails on invalid
-// names or units, which are constants here, so errors fall back to no-ops.
 func newInstruments(meter metric.Meter) *instruments {
 	nop := noop.NewMeterProvider().Meter("")
 	i64h := func(name, unit, desc string, b []float64) metric.Int64Histogram {
@@ -226,8 +206,6 @@ func newInstruments(meter metric.Meter) *instruments {
 	}
 }
 
-// recordCall records a model call. ctx must carry the call's span so the
-// SDK attaches it as an exemplar.
 func (m *Metrics) recordCall(ctx context.Context, c llm.Call) {
 	in := m.instruments(c.Harness)
 	base := []attribute.KeyValue{
@@ -251,7 +229,7 @@ func (m *Metrics) recordCall(ctx context.Context, c llm.Call) {
 		in.firstChunk.Record(ctx, c.FirstChunk.Sub(c.Start).Seconds(), metric.WithAttributes(base...))
 	}
 	if c.ResponseID == "" {
-		return // no usage without a response
+		return
 	}
 	with := func(kv ...attribute.KeyValue) metric.MeasurementOption {
 		return metric.WithAttributes(append(append([]attribute.KeyValue(nil), base...), kv...)...)
@@ -283,7 +261,6 @@ func (m *Metrics) recordTool(ctx context.Context, c tool.Call) {
 	}
 }
 
-// recordRunStart counts subagents when they spawn, not when they end.
 func (m *Metrics) recordRunStart(ctx context.Context, r agentrun.Run) {
 	if r.Kind != agentrun.KindSubagent {
 		return
@@ -315,8 +292,6 @@ func (m *Metrics) recordRun(ctx context.Context, r agentrun.Run) {
 	in.turnDuration.Record(ctx, d, attrs)
 }
 
-// sharedMetricExporter lets several readers use one exporter without one
-// reader's shutdown closing it for the others.
 type sharedMetricExporter struct {
 	sdkmetric.Exporter
 }

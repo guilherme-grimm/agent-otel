@@ -19,7 +19,6 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/dto/tool"
 )
 
-// readers hands each service its own ManualReader.
 type readers struct {
 	mu sync.Mutex
 	m  map[string]*sdkmetric.ManualReader
@@ -113,7 +112,7 @@ func TestMetrics(t *testing.T) {
 		metric    string
 		match     attribute.KeyValue
 		wantSum   float64
-		wantCount uint64 // histograms only; 0 skips the check
+		wantCount uint64
 	}{
 		{name: "input tokens", metric: "gen_ai.client.token.usage", match: semconv.GenAITokenTypeInput, wantSum: 30261, wantCount: 1},
 		{name: "output tokens", metric: "gen_ai.client.token.usage", match: semconv.GenAITokenTypeOutput, wantSum: 184, wantCount: 1},
@@ -172,8 +171,6 @@ func TestMetrics(t *testing.T) {
 	assert.Len(t, got, len(units), "every exported metric has its unit asserted")
 }
 
-// points sums the data points whose attributes include match: histogram
-// sums and counts, or counter values (count is then zero).
 func points(t *testing.T, m metricdata.Metrics, match attribute.KeyValue) (sum float64, count uint64) {
 	t.Helper()
 	has := func(set attribute.Set) bool {

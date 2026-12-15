@@ -13,11 +13,8 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/handler/proxy"
 )
 
-// sseBody approximates a short streamed model response.
 var _sseBody = strings.Repeat("event: content_block_delta\ndata: {\"delta\":{\"text\":\"hello\"}}\n\n", 200)
 
-// BenchmarkOverhead compares a direct round trip to one through the proxy.
-// The difference is the proxy's per-request overhead.
 func BenchmarkOverhead(b *testing.B) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)

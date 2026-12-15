@@ -1,5 +1,3 @@
-// Command sidecar is the composition root: it wires configuration, ingestors
-// and exporters together. It holds no logic of its own.
 package main
 
 import (
@@ -34,9 +32,7 @@ import (
 
 const (
 	_readHeaderTimeout = 5 * time.Second
-	// _anthropicPrefix is where the Anthropic proxy is mounted; point
-	// ANTHROPIC_BASE_URL at http://<listen addr>/anthropic.
-	_anthropicPrefix = "/anthropic"
+	_anthropicPrefix   = "/anthropic"
 )
 
 func main() {
@@ -80,10 +76,6 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "usage: %s <serve|setup claude-code|hook [harness]|version>\n", buildinfo.Name)
 }
 
-// runHook forwards one hook payload from stdin to the sidecar. It runs on
-// the agent's hot path for every hook event, so it never prints (some
-// harnesses feed hook stdout back to the model) and never fails: telemetry
-// is best effort, the agent is not.
 func runHook(args []string, lookup config.LookupFunc, stdin io.Reader) {
 	cfg, err := config.Load(lookup)
 	if err != nil {
@@ -96,8 +88,6 @@ func runHook(args []string, lookup config.LookupFunc, stdin io.Reader) {
 	if !harness.ValidName(name) {
 		return
 	}
-	// One deadline covers reading stdin too: a harness that never closes
-	// it must not stall the agent.
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.HookTimeout)
 	defer cancel()
 	payload, err := readAll(ctx, io.LimitReader(stdin, hookapi.MaxBody))
@@ -108,8 +98,6 @@ func runHook(args []string, lookup config.LookupFunc, stdin io.Reader) {
 	_ = hookclient.Send(ctx, hookclient.NewHTTPClient(), url, payload, cfg.HookTimeout)
 }
 
-// readAll reads r to EOF or until ctx ends. On timeout the reading
-// goroutine is abandoned; the hook process exits right after.
 func readAll(ctx context.Context, r io.Reader) ([]byte, error) {
 	type result struct {
 		b   []byte
@@ -149,7 +137,6 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 		return err
 	}
 	metrics := otelexport.NewMetrics(metricExp)
-	// One correlator joins both ingestion paths into turn traces.
 	var corrOpts []turns.Option
 	if cfg.Features.PartialSpans {
 		corrOpts = append(corrOpts, turns.WithPartialInterval(cfg.PartialSpanInterval))
@@ -165,8 +152,6 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	var ticks sync.WaitGroup
 	ticks.Go(func() { corr.Run(tickCtx) })
 
-	// Observers outlive the signal so queued exchanges drain on shutdown;
-	// Close bounds that with the shutdown timeout.
 	px, err := newProxy(context.WithoutCancel(ctx), cfg, logger, exchange.Fanout(
 		logobserver.New(logger),
 		anthropic.NewObserver(corr),
@@ -194,7 +179,6 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 		func(ctx context.Context) error { corr.Close(ctx); return nil },
 	}
 	if px != nil {
-		// The proxy drains first: its last exchanges still land in turns.
 		drains = append([]func(context.Context) error{px.Close}, drains...)
 	}
 	flushes := []func(context.Context) error{tracing.Shutdown, metrics.Shutdown}
@@ -205,8 +189,6 @@ func serve(lookup config.LookupFunc, stderr io.Writer) error {
 	return nil
 }
 
-// routes assembles the HTTP surface: health, hook receiver and proxy, each
-// only when its feature is enabled.
 func routes(cfg config.Config, px *proxy.Handler, sink event.Sink, logger *slog.Logger) http.Handler {
 	mux := httpapi.NewMux()
 	if cfg.Features.Hooks {
@@ -220,11 +202,6 @@ func routes(cfg config.Config, px *proxy.Handler, sink event.Sink, logger *slog.
 	return httpapi.Prefixed(_anthropicPrefix, px, mux)
 }
 
-// shutdown stops traffic, runs the drains in order (proxy observers, then
-// closing open runs), then the telemetry flushes, so the last spans are not
-// lost. Every phase runs even if an earlier one failed, and the flushes get a
-// reserved share of the budget, split between them, so a slow drain or flush
-// cannot leave the next one an expired context.
 func shutdown(
 	parent context.Context, budget time.Duration, srv *http.Server, errc <-chan error,
 	drains, flushes []func(context.Context) error,
@@ -235,8 +212,6 @@ func shutdown(
 
 	var errs []error
 	if err := srv.Shutdown(ctx); err != nil {
-		// Long-lived streams outlasted the budget: cut them, so their
-		// exchanges end (as failed) and still get observed.
 		errs = append(errs, fmt.Errorf("shutdown: %w", err))
 		if err := srv.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("close server: %w", err))

@@ -10,9 +10,6 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/dto/exchange"
 )
 
-// dispatcher delivers exchanges to the Observer on a single background
-// worker. Enqueue never blocks: when the queue is full, the byte budget is
-// exhausted, or the dispatcher is closed, the exchange is dropped and counted.
 type dispatcher struct {
 	ctx      context.Context //nolint:containedctx // lifetime of the background worker
 	obs      exchange.Observer
@@ -67,8 +64,6 @@ func (d *dispatcher) release(size int64) {
 	d.dropped.Add(1)
 }
 
-// run is the single worker. It exits when the queue is closed and drained,
-// signaling done exactly once.
 func (d *dispatcher) run() {
 	defer close(d.done)
 	for ex := range d.queue {
@@ -89,8 +84,6 @@ func (d *dispatcher) observe(ex exchange.Exchange) {
 	d.obs.Observe(d.ctx, ex)
 }
 
-// close stops accepting exchanges and waits for the queue to drain or ctx
-// to end. It is idempotent and safe to call repeatedly after a timeout.
 func (d *dispatcher) close(ctx context.Context) error {
 	d.mu.Lock()
 	if !d.closed {

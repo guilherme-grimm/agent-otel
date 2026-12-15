@@ -12,10 +12,6 @@ import (
 
 type refKey struct{}
 
-// startOptions places a span according to ref. A zero ref starts a fresh
-// root. Otherwise the SDK's ID generator is handed ref's IDs through ctx,
-// and non-root spans get ref's parent as a remote parent, so spans can be
-// exported in any order and still assemble into one tree.
 func startOptions(ctx context.Context, ref span.Ref) (context.Context, []trace.SpanStartOption) {
 	if ref.IsZero() {
 		return ctx, []trace.SpanStartOption{trace.WithNewRoot()}
@@ -42,8 +38,6 @@ func toSpanContext(ref span.Ref) trace.SpanContext {
 	})
 }
 
-// refIDs is an sdktrace.IDGenerator that returns the IDs carried by ctx
-// when present and random IDs otherwise.
 type refIDs struct{}
 
 func (refIDs) NewIDs(ctx context.Context) (trace.TraceID, trace.SpanID) {

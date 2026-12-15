@@ -13,7 +13,6 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/config"
 )
 
-// env returns a LookupFunc over unprefixed keys, so tests survive a rename.
 func env(kv map[string]string) config.LookupFunc {
 	prefix := buildinfo.EnvPrefix()
 	return func(key string) (string, bool) {

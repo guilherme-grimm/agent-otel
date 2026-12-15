@@ -12,10 +12,6 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/dto/tool"
 )
 
-// A head sampler from the environment would drop turn roots while their
-// children, exported under synthetic sampled parents, survive: rootless
-// trees. Sampling is pinned on regardless of OTEL_TRACES_SAMPLER. Not
-// parallel: t.Setenv forbids it.
 func TestEnvironmentSamplerCannotSplitTurnTrees(t *testing.T) {
 	t.Setenv("OTEL_TRACES_SAMPLER", "parentbased_traceidratio")
 	t.Setenv("OTEL_TRACES_SAMPLER_ARG", "0")

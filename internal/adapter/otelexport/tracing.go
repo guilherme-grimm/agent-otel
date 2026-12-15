@@ -19,8 +19,6 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/buildinfo"
 )
 
-// NewOTLPTraceExporter returns an OTLP/HTTP span exporter for a collector
-// base endpoint such as http://localhost:4318.
 func NewOTLPTraceExporter(ctx context.Context, endpoint string) (sdktrace.SpanExporter, error) {
 	exp, err := otlptracehttp.New(ctx,
 		otlptracehttp.WithEndpointURL(strings.TrimSuffix(endpoint, "/")+"/v1/traces"))
@@ -30,18 +28,14 @@ func NewOTLPTraceExporter(ctx context.Context, endpoint string) (sdktrace.SpanEx
 	return exp, nil
 }
 
-// SetErrorLogger routes OTel SDK internal errors (e.g. export failures) to
-// logger instead of the default stderr printer.
 func SetErrorLogger(logger *slog.Logger) {
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
 		logger.Warn("otel: sdk error", slog.String("error", err.Error()))
 	}))
 }
 
-// TracingOption configures Tracing.
 type TracingOption func(*Tracing)
 
-// WithBatchOptions configures the batch span processor.
 func WithBatchOptions(opts ...sdktrace.BatchSpanProcessorOption) TracingOption {
 	return func(t *Tracing) {
 		t.newProcessor = func(e sdktrace.SpanExporter) sdktrace.SpanProcessor {
@@ -50,16 +44,12 @@ func WithBatchOptions(opts ...sdktrace.BatchSpanProcessorOption) TracingOption {
 	}
 }
 
-// WithSyncExport exports each span as it ends instead of batching. For tests.
 func WithSyncExport() TracingOption {
 	return func(t *Tracing) {
 		t.newProcessor = sdktrace.NewSimpleSpanProcessor
 	}
 }
 
-// Tracing hands out one TracerProvider per monitored service (harness), so
-// each agent appears as its own service.name, while all of them share a
-// single exporter.
 type Tracing struct {
 	exporter     sdktrace.SpanExporter
 	newProcessor func(sdktrace.SpanExporter) sdktrace.SpanProcessor
@@ -69,7 +59,6 @@ type Tracing struct {
 	closed    bool
 }
 
-// NewTracing returns a Tracing exporting to exp. Call Shutdown to flush.
 func NewTracing(exp sdktrace.SpanExporter, opts ...TracingOption) *Tracing {
 	t := &Tracing{
 		exporter:     exp,
@@ -82,8 +71,6 @@ func NewTracing(exp sdktrace.SpanExporter, opts ...TracingOption) *Tracing {
 	return t
 }
 
-// Tracer returns the tracer for service. After Shutdown it returns a no-op
-// tracer.
 func (t *Tracing) Tracer(service string) trace.Tracer {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -95,10 +82,6 @@ func (t *Tracing) Tracer(service string) trace.Tracer {
 		p = sdktrace.NewTracerProvider(
 			sdktrace.WithSpanProcessor(t.newProcessor(sharedExporter{t.exporter})),
 			sdktrace.WithIDGenerator(refIDs{}),
-			// Turn trees are assembled from spans exported independently
-			// under synthetic sampled parents. A head sampler (e.g. from
-			// OTEL_TRACES_SAMPLER) would drop roots and keep children, so
-			// sampling is pinned on; sample in the collector instead.
 			sdktrace.WithSampler(sdktrace.AlwaysSample()),
 			sdktrace.WithResource(resource.NewWithAttributes(_schemaURL,
 				semconv.ServiceName(service),
@@ -114,8 +97,6 @@ func (t *Tracing) Tracer(service string) trace.Tracer {
 	)
 }
 
-// Shutdown flushes every provider, then shuts the exporter down. It is
-// idempotent.
 func (t *Tracing) Shutdown(ctx context.Context) error {
 	t.mu.Lock()
 	if t.closed {
@@ -142,8 +123,6 @@ func (t *Tracing) Shutdown(ctx context.Context) error {
 	return nil
 }
 
-// sharedExporter lets several span processors use one exporter: shutting a
-// processor down must not shut the shared exporter down.
 type sharedExporter struct {
 	sdktrace.SpanExporter
 }

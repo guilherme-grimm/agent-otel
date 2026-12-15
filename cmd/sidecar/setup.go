@@ -19,8 +19,6 @@ import (
 
 const _healthTimeout = time.Second
 
-// setupEnv is everything setup touches outside its arguments, so tests can
-// point it at temporary directories.
 type setupEnv struct {
 	home, cwd, exe string
 	now            func() time.Time
@@ -59,7 +57,6 @@ func settingsPath(scope string, env setupEnv) (string, error) {
 	}
 }
 
-// runSetup wires a harness to the sidecar by editing its settings.
 func runSetup(args []string, lookup config.LookupFunc, env setupEnv, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -93,7 +90,6 @@ func runSetup(args []string, lookup config.LookupFunc, env setupEnv, stdout, std
 	sidecar := strings.TrimSuffix(cfg.HookEndpoint, "/")
 	var hookEnv []string
 	if cfg.HookEndpoint != config.Default().HookEndpoint {
-		// Hooks run later, outside this shell: carry the endpoint along.
 		hookEnv = append(hookEnv, buildinfo.EnvPrefix()+"HOOK_ENDPOINT="+cfg.HookEndpoint)
 	}
 	opts := claudesettings.Options{
@@ -105,7 +101,6 @@ func runSetup(args []string, lookup config.LookupFunc, env setupEnv, stdout, std
 	case *noProxy:
 		opts.BaseURL = ""
 	case !cfg.Features.Proxy:
-		// A base URL pointing at an unmounted proxy would break every call.
 		opts.BaseURL = ""
 		fmt.Fprintf(stdout, "proxy feature is disabled: installing hooks only.\n")
 	}

@@ -11,10 +11,8 @@ import (
 	"github.com/guilherme-grimm/agent-otel/internal/dto/llm"
 )
 
-// _firstChunkEvent marks when the first content chunk arrived.
 const _firstChunkEvent = "gen_ai.first_chunk"
 
-// CallRecorder exports each model call as a GenAI client span.
 type CallRecorder struct {
 	tracing *Tracing
 	metrics *Metrics
@@ -22,13 +20,10 @@ type CallRecorder struct {
 
 var _ llm.Recorder = (*CallRecorder)(nil)
 
-// NewCallRecorder returns a recorder exporting spans through tracing and,
-// when metrics is non-nil, measurements with the span as exemplar.
 func NewCallRecorder(tracing *Tracing, metrics *Metrics) *CallRecorder {
 	return &CallRecorder{tracing: tracing, metrics: metrics}
 }
 
-// RecordCall implements llm.Recorder.
 func (r *CallRecorder) RecordCall(ctx context.Context, c llm.Call) {
 	ctx, opts := startOptions(ctx, c.Ref)
 	opts = append(opts,
@@ -66,7 +61,6 @@ func callAttributes(c llm.Call) []attribute.KeyValue {
 		ok bool
 		kv attribute.KeyValue
 	}{
-		// Semconv: set if and only if the request streams.
 		{c.Stream, semconv.GenAIRequestStream(true)},
 		{c.HarnessVersion != "", attrHarnessVersion.String(c.HarnessVersion)},
 		{c.RequestModel != "", semconv.GenAIRequestModel(c.RequestModel)},
