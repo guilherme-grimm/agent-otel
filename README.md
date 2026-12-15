@@ -117,14 +117,3 @@ is `service.name`; session, turn and tool ids never become labels).
 make help   # all targets
 make ci     # tidy check, lint, race tests, govulncheck, build
 ```
-
-Conventions:
-
-- Hexagonal layout; layer boundaries are enforced by `depguard`.
-- Tests live in `package foo_test`, are table-driven, and use testify
-  `require`/`assert`. Internal tests must be `*_internal_test.go` and say why.
-
-## Renaming
-
-The name is not final. `make rename NAME=new-name` rewrites the product name,
-binary, env prefix and module path everywhere.

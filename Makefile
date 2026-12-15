@@ -10,7 +10,7 @@ LDFLAGS := -s -w \
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build run test cover lint fmt vuln tidy-check ci docker up down rename clean
+.PHONY: help build run test cover lint fmt vuln tidy-check ci docker up down clean
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -50,10 +50,6 @@ up: ## Start the local stack (sidecar + Grafana LGTM) on :4820 and :3000
 
 down: ## Stop the local stack
 	docker compose -f deploy/compose.yaml down
-
-rename: ## Rename the project: make rename NAME=new-name [MODULE_PATH=github.com/x/new-name]
-	@test -n "$(NAME)" || (echo "NAME is required" && exit 1)
-	./scripts/rename.sh "$(NAME)" "$(MODULE_PATH)"
 
 clean: ## Remove build artifacts
 	rm -rf bin dist coverage.out

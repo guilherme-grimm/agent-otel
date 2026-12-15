@@ -94,7 +94,7 @@ func runSetup(args []string, lookup config.LookupFunc, env setupEnv, stdout, std
 	var hookEnv []string
 	if cfg.HookEndpoint != config.Default().HookEndpoint {
 		// Hooks run later, outside this shell: carry the endpoint along.
-		hookEnv = append(hookEnv, buildinfo.EnvPrefix()+"HOOK_ENDPOINT="+cfg.HookEndpoint)
+		hookEnv = append(hookEnv, buildinfo.EnvPrefix+"HOOK_ENDPOINT="+cfg.HookEndpoint)
 	}
 	opts := claudesettings.Options{
 		BaseURL:     sidecar + _anthropicPrefix,

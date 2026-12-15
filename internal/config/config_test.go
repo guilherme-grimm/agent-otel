@@ -15,7 +15,7 @@ import (
 
 // env returns a LookupFunc over unprefixed keys, so tests survive a rename.
 func env(kv map[string]string) config.LookupFunc {
-	prefix := buildinfo.EnvPrefix()
+	prefix := buildinfo.EnvPrefix
 	return func(key string) (string, bool) {
 		v, ok := kv[strings.TrimPrefix(key, prefix)]
 		return v, ok
@@ -173,7 +173,7 @@ func TestLoad(t *testing.T) {
 			case tt.wantFieldErr:
 				var fe *config.FieldError
 				require.ErrorAs(t, err, &fe)
-				assert.True(t, strings.HasPrefix(fe.Key, buildinfo.EnvPrefix()))
+				assert.True(t, strings.HasPrefix(fe.Key, buildinfo.EnvPrefix))
 			case tt.wantErrIs != nil:
 				require.ErrorIs(t, err, tt.wantErrIs)
 				assert.NotContains(t, err.Error(), "s3cret", "errors must not echo credentials")

@@ -87,7 +87,7 @@ func Default() Config {
 // variables (see buildinfo.EnvPrefix), then validates it.
 func Load(lookup LookupFunc) (Config, error) {
 	cfg := Default()
-	l := loader{lookup: lookup, prefix: buildinfo.EnvPrefix()}
+	l := loader{lookup: lookup, prefix: buildinfo.EnvPrefix}
 
 	l.str("LISTEN_ADDR", &cfg.ListenAddr)
 	l.str("OTLP_ENDPOINT", &cfg.OTLPEndpoint)
