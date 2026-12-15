@@ -3,7 +3,7 @@
 OpenTelemetry for AI agents. A small Go sidecar that turns any agent harness
 into traces, metrics and logs for your LGTM stack — bring your own harness.
 
-> Status: early scaffolding. See [ADR 0001](docs/adr/0001-architecture.md).
+> Status: early.
 
 ## Quick start
 
@@ -32,6 +32,7 @@ The hook client never prints and always exits 0 within
 
 Without Docker, run the binary against your own collector:
 `AGENT_OTEL_OTLP_ENDPOINT=http://collector:4318 ./bin/agent-otel serve`.
+Don't head-sample: turn traces would split. Sample in the collector.
 
 ## Configuration
 
