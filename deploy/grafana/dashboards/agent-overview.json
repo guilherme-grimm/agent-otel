@@ -8,7 +8,7 @@
   "timezone": "browser",
   "schemaVersion": 39,
   "time": {
-    "from": "now-6h",
+    "from": "now-1h",
     "to": "now"
   },
   "refresh": "30s",
@@ -44,26 +44,35 @@
       "type": "stat",
       "title": "Turns",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "tempo",
+        "uid": "tempo"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "tempo",
+            "uid": "tempo"
           },
-          "expr": "sum (increase(traces_spanmetrics_calls_total{service=~\"$harness\",gen_ai_operation_name=\"invoke_agent\"}[$__range]))",
-          "legendFormat": "",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | count_over_time()"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "decimals": 0
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -74,7 +83,8 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "textMode": "value"
       },
       "gridPos": {
         "x": 0,
@@ -86,28 +96,37 @@
     },
     {
       "type": "stat",
-      "title": "Turn p95",
+      "title": "Model calls",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "tempo",
+        "uid": "tempo"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "tempo",
+            "uid": "tempo"
           },
-          "expr": "histogram_quantile(0.95, sum by (le,service) (increase(traces_spanmetrics_latency_bucket{service=~\"$harness\",gen_ai_operation_name=\"invoke_agent\"}[$__range])))",
-          "legendFormat": "",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | count_over_time()"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "decimals": 2
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -118,7 +137,8 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "textMode": "value"
       },
       "gridPos": {
         "x": 4,
@@ -130,28 +150,37 @@
     },
     {
       "type": "stat",
-      "title": "Model calls",
+      "title": "Tool calls",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "tempo",
+        "uid": "tempo"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "tempo",
+            "uid": "tempo"
           },
-          "expr": "sum (increase(traces_spanmetrics_calls_total{service=~\"$harness\",gen_ai_operation_name=\"chat\"}[$__range]))",
-          "legendFormat": "",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | count_over_time()"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "decimals": 0
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -162,7 +191,8 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "textMode": "value"
       },
       "gridPos": {
         "x": 8,
@@ -174,28 +204,37 @@
     },
     {
       "type": "stat",
-      "title": "Model p95",
+      "title": "Input tokens",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "tempo",
+        "uid": "tempo"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "tempo",
+            "uid": "tempo"
           },
-          "expr": "histogram_quantile(0.95, sum by (le,service) (increase(traces_spanmetrics_latency_bucket{service=~\"$harness\",gen_ai_operation_name=\"chat\"}[$__range])))",
-          "legendFormat": "",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | sum_over_time(span.gen_ai.usage.input_tokens)"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "decimals": 2
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -206,7 +245,8 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "textMode": "value"
       },
       "gridPos": {
         "x": 12,
@@ -218,28 +258,37 @@
     },
     {
       "type": "stat",
-      "title": "Tool calls",
+      "title": "Cache read tokens",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "tempo",
+        "uid": "tempo"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "tempo",
+            "uid": "tempo"
           },
-          "expr": "sum (increase(traces_spanmetrics_calls_total{service=~\"$harness\",gen_ai_operation_name=\"execute_tool\"}[$__range]))",
-          "legendFormat": "",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | sum_over_time(span.gen_ai.usage.cache_read.input_tokens)"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "decimals": 0
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -250,7 +299,8 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "textMode": "value"
       },
       "gridPos": {
         "x": 16,
@@ -262,28 +312,37 @@
     },
     {
       "type": "stat",
-      "title": "Tool p95",
+      "title": "Output tokens",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "tempo",
+        "uid": "tempo"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "tempo",
+            "uid": "tempo"
           },
-          "expr": "histogram_quantile(0.95, sum by (le,service) (increase(traces_spanmetrics_latency_bucket{service=~\"$harness\",gen_ai_operation_name=\"execute_tool\"}[$__range])))",
-          "legendFormat": "",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | sum_over_time(span.gen_ai.usage.output_tokens)"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "decimals": 2
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -294,7 +353,8 @@
           ]
         },
         "colorMode": "none",
-        "graphMode": "none"
+        "graphMode": "none",
+        "textMode": "value"
       },
       "gridPos": {
         "x": 20,
@@ -306,28 +366,61 @@
     },
     {
       "type": "bargauge",
-      "title": "Tool p95 by tool (where did the time go)",
+      "title": "Time spent by tool",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "tempo",
+        "uid": "tempo"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "tempo",
+            "uid": "tempo"
           },
-          "expr": "histogram_quantile(0.95, sum by (le,gen_ai_tool_name) (increase(traces_spanmetrics_latency_bucket{service=~\"$harness\",gen_ai_operation_name=\"execute_tool\"}[$__range])))",
-          "legendFormat": "{{gen_ai_tool_name}}",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | sum_over_time(duration) by (span.gen_ai.tool.name)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "reduce",
+          "options": {
+            "reducers": [
+              "lastNotNull"
+            ],
+            "mode": "seriesToRows"
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Last *",
+                "desc": true
+              },
+              {
+                "field": "Field"
+              }
+            ]
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "min": 0
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -335,45 +428,79 @@
         "orientation": "horizontal",
         "displayMode": "basic",
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
+          "values": true,
+          "calcs": [],
+          "fields": ""
         },
         "showUnfilled": true,
-        "valueMode": "color"
+        "valueMode": "color",
+        "namePlacement": "top"
       },
       "gridPos": {
         "x": 0,
         "y": 4,
-        "w": 12,
+        "w": 8,
         "h": 9
       },
       "id": 7
     },
     {
       "type": "bargauge",
-      "title": "Tool calls by tool",
+      "title": "Calls by tool",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "tempo",
+        "uid": "tempo"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "tempo",
+            "uid": "tempo"
           },
-          "expr": "sum by (gen_ai_tool_name) (increase(traces_spanmetrics_calls_total{service=~\"$harness\",gen_ai_operation_name=\"execute_tool\"}[$__range]))",
-          "legendFormat": "{{gen_ai_tool_name}}",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | count_over_time() by (span.gen_ai.tool.name)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "reduce",
+          "options": {
+            "reducers": [
+              "lastNotNull"
+            ],
+            "mode": "seriesToRows"
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Last *",
+                "desc": true
+              },
+              {
+                "field": "Field"
+              }
+            ]
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "min": 0
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -381,130 +508,341 @@
         "orientation": "horizontal",
         "displayMode": "basic",
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
+          "values": true,
+          "calcs": [],
+          "fields": ""
         },
         "showUnfilled": true,
-        "valueMode": "color"
+        "valueMode": "color",
+        "namePlacement": "top"
       },
       "gridPos": {
-        "x": 12,
+        "x": 8,
         "y": 4,
-        "w": 12,
+        "w": 8,
         "h": 9
       },
       "id": 8
     },
     {
-      "type": "timeseries",
-      "title": "Turn duration",
+      "type": "bargauge",
+      "title": "Slowest call by tool",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "tempo",
+        "uid": "tempo"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "tempo",
+            "uid": "tempo"
           },
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(traces_spanmetrics_latency_bucket{service=~\"$harness\",gen_ai_operation_name=\"invoke_agent\"}[$__rate_interval])))",
-          "legendFormat": "p50",
           "refId": "A",
-          "instant": false,
-          "range": true
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | max_over_time(duration) by (span.gen_ai.tool.name)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "reduce",
+          "options": {
+            "reducers": [
+              "lastNotNull"
+            ],
+            "mode": "seriesToRows"
+          }
         },
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(traces_spanmetrics_latency_bucket{service=~\"$harness\",gen_ai_operation_name=\"invoke_agent\"}[$__rate_interval])))",
-          "legendFormat": "p95",
-          "refId": "B",
-          "instant": false,
-          "range": true
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Last *",
+                "desc": true
+              },
+              {
+                "field": "Field"
+              }
+            ]
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "custom": {
-            "drawStyle": "points",
-            "pointSize": 6
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "values": true,
+          "calcs": [],
+          "fields": ""
+        },
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "top"
       },
       "gridPos": {
-        "x": 0,
-        "y": 13,
-        "w": 12,
-        "h": 8
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 9
       },
       "id": 9
     },
     {
-      "type": "timeseries",
-      "title": "Model latency by model",
+      "type": "bargauge",
+      "title": "Model time by model",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "tempo",
+        "uid": "tempo"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "tempo",
+            "uid": "tempo"
           },
-          "expr": "histogram_quantile(0.5, sum by (le,gen_ai_request_model) (rate(traces_spanmetrics_latency_bucket{service=~\"$harness\",gen_ai_operation_name=\"chat\"}[$__rate_interval])))",
-          "legendFormat": "p50 {{gen_ai_request_model}}",
           "refId": "A",
-          "instant": false,
-          "range": true
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | sum_over_time(duration) by (span.gen_ai.request.model)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "reduce",
+          "options": {
+            "reducers": [
+              "lastNotNull"
+            ],
+            "mode": "seriesToRows"
+          }
         },
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le,gen_ai_request_model) (rate(traces_spanmetrics_latency_bucket{service=~\"$harness\",gen_ai_operation_name=\"chat\"}[$__rate_interval])))",
-          "legendFormat": "p95 {{gen_ai_request_model}}",
-          "refId": "B",
-          "instant": false,
-          "range": true
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Last *",
+                "desc": true
+              },
+              {
+                "field": "Field"
+              }
+            ]
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "custom": {
-            "drawStyle": "points",
-            "pointSize": 6
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
           }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "values": true,
+          "calcs": [],
+          "fields": ""
+        },
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "top"
       },
       "gridPos": {
-        "x": 12,
+        "x": 0,
         "y": 13,
-        "w": 12,
-        "h": 8
+        "w": 8,
+        "h": 7
       },
       "id": 10
+    },
+    {
+      "type": "bargauge",
+      "title": "Avg model call by model",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | avg_over_time(duration) by (span.gen_ai.request.model)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "reduce",
+          "options": {
+            "reducers": [
+              "lastNotNull"
+            ],
+            "mode": "seriesToRows"
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Last *",
+                "desc": true
+              },
+              {
+                "field": "Field"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "values": true,
+          "calcs": [],
+          "fields": ""
+        },
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "top"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 13,
+        "w": 8,
+        "h": 7
+      },
+      "id": 11
+    },
+    {
+      "type": "bargauge",
+      "title": "Avg time to first token by model",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | avg_over_time(span.ttft_ms) by (span.gen_ai.request.model)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "reduce",
+          "options": {
+            "reducers": [
+              "lastNotNull"
+            ],
+            "mode": "seriesToRows"
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Last *",
+                "desc": true
+              },
+              {
+                "field": "Field"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "values": true,
+          "calcs": [],
+          "fields": ""
+        },
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "top"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 13,
+        "w": 8,
+        "h": 7
+      },
+      "id": 12
     },
     {
       "type": "table",
@@ -523,29 +861,39 @@
           "queryType": "traceql",
           "limit": 50,
           "tableType": "traces",
-          "query": "{span.gen_ai.operation.name=\"invoke_agent\" && resource.service.name=~\"${harness:regex}\"}"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"}"
         }
       ],
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
         "overrides": []
       },
       "options": {
         "showHeader": true,
         "sortBy": [
           {
-            "displayName": "Duration",
+            "displayName": "Start time",
             "desc": true
           }
         ]
       },
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 20,
         "w": 24,
         "h": 10
       },
-      "id": 11
+      "id": 13
     }
   ]
 }
