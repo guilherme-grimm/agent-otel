@@ -8,38 +8,25 @@
   "timezone": "browser",
   "schemaVersion": 39,
   "time": {
-    "from": "now-1h",
+    "from": "now-6h",
     "to": "now"
   },
-  "refresh": "30s",
+  "refresh": "1m",
   "editable": true,
-  "templating": {
-    "list": [
-      {
-        "name": "harness",
-        "label": "Harness",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "prometheus"
-        },
-        "query": {
-          "query": "label_values(traces_spanmetrics_calls_total{gen_ai_operation_name=\"invoke_agent\"}, service)",
-          "refId": "h"
-        },
-        "definition": "label_values(traces_spanmetrics_calls_total{gen_ai_operation_name=\"invoke_agent\"}, service)",
-        "includeAll": true,
-        "multi": true,
-        "allValue": ".*",
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        },
-        "refresh": 2
-      }
-    ]
-  },
   "panels": [
+    {
+      "type": "row",
+      "title": "Health",
+      "collapsed": false,
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
     {
       "type": "stat",
       "title": "Turns",
@@ -88,15 +75,15 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 0,
-        "w": 4,
+        "y": 1,
+        "w": 3,
         "h": 4
       },
-      "id": 1
+      "id": 2
     },
     {
       "type": "stat",
-      "title": "Model calls",
+      "title": "Turn p50",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
@@ -109,14 +96,16 @@
           },
           "refId": "A",
           "queryType": "traceql",
-          "metricsQueryType": "instant",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | count_over_time()"
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | select(span.gen_ai.operation.name)"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
+          "unit": "ns",
+          "decimals": 1,
           "noValue": "0",
           "thresholds": {
             "mode": "absolute",
@@ -140,13 +129,115 @@
         "graphMode": "none",
         "textMode": "value"
       },
+      "transformations": [
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "A"
+          },
+          "options": {
+            "fields": {
+              "gen_ai.operation.name": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "Duration": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "p50"
+                ]
+              }
+            }
+          }
+        }
+      ],
       "gridPos": {
-        "x": 4,
-        "y": 0,
-        "w": 4,
+        "x": 3,
+        "y": 1,
+        "w": 3,
         "h": 4
       },
-      "id": 2
+      "id": 3
+    },
+    {
+      "type": "stat",
+      "title": "Turn p95",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | select(span.gen_ai.operation.name)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ns",
+          "decimals": 1,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "transformations": [
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "A"
+          },
+          "options": {
+            "fields": {
+              "gen_ai.operation.name": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "Duration": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "p95"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "id": 4
     },
     {
       "type": "stat",
@@ -195,124 +286,244 @@
         "textMode": "value"
       },
       "gridPos": {
-        "x": 8,
-        "y": 0,
-        "w": 4,
-        "h": 4
-      },
-      "id": 3
-    },
-    {
-      "type": "stat",
-      "title": "Input tokens",
-      "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "tempo",
-            "uid": "tempo"
-          },
-          "refId": "A",
-          "queryType": "traceql",
-          "metricsQueryType": "instant",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | sum_over_time(span.gen_ai.usage.input_tokens)"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "none",
-        "graphMode": "none",
-        "textMode": "value"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 4,
-        "h": 4
-      },
-      "id": 4
-    },
-    {
-      "type": "stat",
-      "title": "Cache read tokens",
-      "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "tempo",
-            "uid": "tempo"
-          },
-          "refId": "A",
-          "queryType": "traceql",
-          "metricsQueryType": "instant",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | sum_over_time(span.gen_ai.usage.cache_read.input_tokens)"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "none",
-        "graphMode": "none",
-        "textMode": "value"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 0,
-        "w": 4,
+        "x": 9,
+        "y": 1,
+        "w": 3,
         "h": 4
       },
       "id": 5
     },
     {
       "type": "stat",
-      "title": "Output tokens",
+      "title": "Tool error rate",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "N",
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) | count_over_time()",
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "D",
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | count_over_time()",
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "refId": "RN",
+          "type": "reduce",
+          "expression": "N",
+          "reducer": "last",
+          "settings": {
+            "mode": "replaceNN",
+            "replaceWithValue": 0
+          },
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "refId": "RD",
+          "type": "reduce",
+          "expression": "D",
+          "reducer": "last",
+          "settings": {
+            "mode": "replaceNN",
+            "replaceWithValue": 0
+          },
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "refId": "R",
+          "type": "math",
+          "expression": "$RN / $RD"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.05
+              },
+              {
+                "color": "red",
+                "value": 0.2
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "Tool calls that ran and failed / all tool calls.",
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "id": 6
+    },
+    {
+      "type": "stat",
+      "title": "Tool denial rate",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "N",
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "({span.decision=\"reject\"} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"}) | count_over_time()",
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "D",
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | count_over_time()",
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "refId": "RN",
+          "type": "reduce",
+          "expression": "N",
+          "reducer": "last",
+          "settings": {
+            "mode": "replaceNN",
+            "replaceWithValue": 0
+          },
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "refId": "RD",
+          "type": "reduce",
+          "expression": "D",
+          "reducer": "last",
+          "settings": {
+            "mode": "replaceNN",
+            "replaceWithValue": 0
+          },
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "refId": "R",
+          "type": "math",
+          "expression": "$RN / $RD"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.05
+              },
+              {
+                "color": "red",
+                "value": 0.2
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "Tool calls the harness refused to run (permission rejected) / all tool calls.",
+      "gridPos": {
+        "x": 15,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "id": 7
+    },
+    {
+      "type": "stat",
+      "title": "Model calls",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
@@ -326,7 +537,7 @@
           "refId": "A",
           "queryType": "traceql",
           "metricsQueryType": "instant",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | sum_over_time(span.gen_ai.usage.output_tokens)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | count_over_time()"
         }
       ],
       "fieldConfig": {
@@ -357,16 +568,16 @@
         "textMode": "value"
       },
       "gridPos": {
-        "x": 20,
-        "y": 0,
-        "w": 4,
+        "x": 18,
+        "y": 1,
+        "w": 3,
         "h": 4
       },
-      "id": 6
+      "id": 8
     },
     {
-      "type": "bargauge",
-      "title": "Time spent by tool",
+      "type": "stat",
+      "title": "Model error rate",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
@@ -377,47 +588,82 @@
             "type": "tempo",
             "uid": "tempo"
           },
-          "refId": "A",
+          "refId": "N",
           "queryType": "traceql",
           "metricsQueryType": "instant",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | sum_over_time(duration) by (span.gen_ai.tool.name)"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "reduce",
-          "options": {
-            "reducers": [
-              "lastNotNull"
-            ],
-            "mode": "seriesToRows"
-          }
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\" && status=error} | count_over_time()",
+          "hide": true
         },
         {
-          "id": "sortBy",
-          "options": {
-            "sort": [
-              {
-                "field": "Last *",
-                "desc": true
-              },
-              {
-                "field": "Field"
-              }
-            ]
-          }
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "D",
+          "queryType": "traceql",
+          "metricsQueryType": "instant",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | count_over_time()",
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "refId": "RN",
+          "type": "reduce",
+          "expression": "N",
+          "reducer": "last",
+          "settings": {
+            "mode": "replaceNN",
+            "replaceWithValue": 0
+          },
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "refId": "RD",
+          "type": "reduce",
+          "expression": "D",
+          "reducer": "last",
+          "settings": {
+            "mode": "replaceNN",
+            "replaceWithValue": 0
+          },
+          "hide": true
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "refId": "R",
+          "type": "math",
+          "expression": "$RN / $RD"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "min": 0,
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "color": "green",
                 "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.05
+              },
+              {
+                "color": "red",
+                "value": 0.2
               }
             ]
           }
@@ -425,28 +671,27 @@
         "overrides": []
       },
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "basic",
         "reduceOptions": {
-          "values": true,
-          "calcs": [],
-          "fields": ""
+          "calcs": [
+            "lastNotNull"
+          ]
         },
-        "showUnfilled": true,
-        "valueMode": "color",
-        "namePlacement": "top"
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
       },
+      "description": "Model calls that failed (HTTP error, aborted, interrupted) / all model calls.",
       "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 8,
-        "h": 9
+        "x": 21,
+        "y": 1,
+        "w": 3,
+        "h": 4
       },
-      "id": 7
+      "id": 9
     },
     {
-      "type": "bargauge",
-      "title": "Calls by tool",
+      "type": "timeseries",
+      "title": "Rate: turns and tool calls",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
@@ -459,32 +704,23 @@
           },
           "refId": "A",
           "queryType": "traceql",
-          "metricsQueryType": "instant",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | count_over_time() by (span.gen_ai.tool.name)"
+          "metricsQueryType": "range",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=~\"invoke_agent|execute_tool\"} | count_over_time() by (resource.service.name, span.gen_ai.operation.name)"
         }
       ],
       "transformations": [
         {
-          "id": "reduce",
+          "id": "renameByRegex",
           "options": {
-            "reducers": [
-              "lastNotNull"
-            ],
-            "mode": "seriesToRows"
+            "regex": "\\{resource.service.name=\"([^\"]+)\", span.gen_ai.operation.name=\"execute_tool\"\\}",
+            "renamePattern": "$1 tool calls"
           }
         },
         {
-          "id": "sortBy",
+          "id": "renameByRegex",
           "options": {
-            "sort": [
-              {
-                "field": "Last *",
-                "desc": true
-              },
-              {
-                "field": "Field"
-              }
-            ]
+            "regex": "\\{resource.service.name=\"([^\"]+)\", span.gen_ai.operation.name=\"invoke_agent\"\\}",
+            "renamePattern": "$1 turns"
           }
         }
       ],
@@ -492,86 +728,15 @@
         "defaults": {
           "unit": "short",
           "min": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "reduceOptions": {
-          "values": true,
-          "calcs": [],
-          "fields": ""
-        },
-        "showUnfilled": true,
-        "valueMode": "color",
-        "namePlacement": "top"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 4,
-        "w": 8,
-        "h": 9
-      },
-      "id": 8
-    },
-    {
-      "type": "bargauge",
-      "title": "Slowest call by tool",
-      "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "tempo",
-            "uid": "tempo"
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "barAlignment": 0,
+            "stacking": {
+              "mode": "none"
+            }
           },
-          "refId": "A",
-          "queryType": "traceql",
-          "metricsQueryType": "instant",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | max_over_time(duration) by (span.gen_ai.tool.name)"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "reduce",
-          "options": {
-            "reducers": [
-              "lastNotNull"
-            ],
-            "mode": "seriesToRows"
-          }
-        },
-        {
-          "id": "sortBy",
-          "options": {
-            "sort": [
-              {
-                "field": "Last *",
-                "desc": true
-              },
-              {
-                "field": "Field"
-              }
-            ]
-          }
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -585,108 +750,27 @@
         "overrides": []
       },
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "reduceOptions": {
-          "values": true,
-          "calcs": [],
-          "fields": ""
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         },
-        "showUnfilled": true,
-        "valueMode": "color",
-        "namePlacement": "top"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 4,
-        "w": 8,
-        "h": 9
-      },
-      "id": 9
-    },
-    {
-      "type": "bargauge",
-      "title": "Model time by model",
-      "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "tempo",
-            "uid": "tempo"
-          },
-          "refId": "A",
-          "queryType": "traceql",
-          "metricsQueryType": "instant",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | sum_over_time(duration) by (span.gen_ai.request.model)"
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
-      ],
-      "transformations": [
-        {
-          "id": "reduce",
-          "options": {
-            "reducers": [
-              "lastNotNull"
-            ],
-            "mode": "seriesToRows"
-          }
-        },
-        {
-          "id": "sortBy",
-          "options": {
-            "sort": [
-              {
-                "field": "Last *",
-                "desc": true
-              },
-              {
-                "field": "Field"
-              }
-            ]
-          }
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
       },
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "reduceOptions": {
-          "values": true,
-          "calcs": [],
-          "fields": ""
-        },
-        "showUnfilled": true,
-        "valueMode": "color",
-        "namePlacement": "top"
-      },
+      "description": "Per interval, by harness.",
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 5,
         "w": 8,
-        "h": 7
+        "h": 8
       },
       "id": 10
     },
     {
-      "type": "bargauge",
-      "title": "Avg model call by model",
+      "type": "timeseries",
+      "title": "Errors",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
@@ -699,32 +783,123 @@
           },
           "refId": "A",
           "queryType": "traceql",
-          "metricsQueryType": "instant",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | avg_over_time(duration) by (span.gen_ai.request.model)"
+          "metricsQueryType": "range",
+          "query": "({resource.service.name=~\"${harness:regex}\" && status=error} || ({span.decision=\"reject\"} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) | count_over_time() by (resource.service.name, span.gen_ai.operation.name, status)"
         }
       ],
       "transformations": [
         {
-          "id": "reduce",
+          "id": "renameByRegex",
           "options": {
-            "reducers": [
-              "lastNotNull"
-            ],
-            "mode": "seriesToRows"
+            "regex": "\\{resource.service.name=\"([^\"]+)\", status=\"error\"\\}",
+            "renamePattern": "$1 tool errors"
           }
         },
         {
-          "id": "sortBy",
+          "id": "renameByRegex",
           "options": {
-            "sort": [
+            "regex": "\\{resource.service.name=\"([^\"]+)\", span.gen_ai.operation.name=\"execute_tool\", status=\"unset\"\\}",
+            "renamePattern": "$1 denied"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "\\{resource.service.name=\"([^\"]+)\", span.gen_ai.operation.name=\"execute_tool\", status=\"error\"\\}",
+            "renamePattern": "$1 tool errors"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "\\{resource.service.name=\"([^\"]+)\", span.gen_ai.operation.name=\"chat\", status=\"error\"\\}",
+            "renamePattern": "$1 model errors"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "\\{resource.service.name=\"([^\"]+)\", span.gen_ai.operation.name=\"invoke_agent\", status=\"error\"\\}",
+            "renamePattern": "$1 aborted turns"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "barAlignment": 0,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
               {
-                "field": "Last *",
-                "desc": true
-              },
-              {
-                "field": "Field"
+                "color": "green",
+                "value": null
               }
             ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Per interval, by harness. Tool errors: ran and failed. Denied: refused by the harness.",
+      "gridPos": {
+        "x": 8,
+        "y": 5,
+        "w": 8,
+        "h": 8
+      },
+      "id": 11
+    },
+    {
+      "type": "timeseries",
+      "title": "Duration: agent time spent",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "metricsQueryType": "range",
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=~\"chat|execute_tool\"} | sum_over_time(duration) by (span.gen_ai.operation.name)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^chat$",
+            "renamePattern": "waiting on model"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^execute_tool$",
+            "renamePattern": "running tools"
           }
         }
       ],
@@ -732,6 +907,15 @@
         "defaults": {
           "unit": "s",
           "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "barAlignment": 0,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -745,28 +929,40 @@
         "overrides": []
       },
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "reduceOptions": {
-          "values": true,
-          "calcs": [],
-          "fields": ""
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         },
-        "showUnfilled": true,
-        "valueMode": "color",
-        "namePlacement": "top"
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
+      "description": "Seconds per interval the agent spent waiting on the model vs running tools.",
       "gridPos": {
-        "x": 8,
-        "y": 13,
+        "x": 16,
+        "y": 5,
         "w": 8,
-        "h": 7
+        "h": 8
       },
-      "id": 11
+      "id": 12
     },
     {
-      "type": "bargauge",
-      "title": "Avg time to first token by model",
+      "type": "row",
+      "title": "Sessions",
+      "collapsed": false,
+      "id": 13,
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Sessions",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
@@ -779,39 +975,1550 @@
           },
           "refId": "A",
           "queryType": "traceql",
-          "metricsQueryType": "instant",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | avg_over_time(span.ttft_ms) by (span.gen_ai.request.model)"
+          "tableType": "spans",
+          "limit": 2000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | select(span.session.id, resource.service.name)"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "B",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | select(span.session.id)"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "C",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | select(span.session.id)"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "D",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 2000,
+          "spss": 10000,
+          "query": "(({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) || {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\" && status=error}) | select(span.session.id)"
         }
       ],
       "transformations": [
         {
-          "id": "reduce",
+          "id": "renameByRegex",
+          "filter": {
+            "id": "byRefId",
+            "options": "A"
+          },
           "options": {
-            "reducers": [
-              "lastNotNull"
-            ],
-            "mode": "seriesToRows"
+            "regex": "^Duration$",
+            "renamePattern": "turn"
           }
         },
+        {
+          "id": "renameByRegex",
+          "filter": {
+            "id": "byRefId",
+            "options": "B"
+          },
+          "options": {
+            "regex": "^Duration$",
+            "renamePattern": "tool"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "filter": {
+            "id": "byRefId",
+            "options": "C"
+          },
+          "options": {
+            "regex": "^Duration$",
+            "renamePattern": "model"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "filter": {
+            "id": "byRefId",
+            "options": "D"
+          },
+          "options": {
+            "regex": "^Duration$",
+            "renamePattern": "failure"
+          }
+        },
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "A"
+          },
+          "options": {
+            "fields": {
+              "session.id": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "service.name": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "turn": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "count",
+                  "sum",
+                  "max"
+                ]
+              },
+              "Start time": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "min"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "B"
+          },
+          "options": {
+            "fields": {
+              "session.id": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "tool": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "count",
+                  "sum"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "C"
+          },
+          "options": {
+            "fields": {
+              "session.id": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "model": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "count",
+                  "sum"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "D"
+          },
+          "options": {
+            "fields": {
+              "session.id": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "failure": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "count"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "session.id",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "session.id": "Session",
+              "service.name": "Harness",
+              "Start time (min)": "Started",
+              "turn (count)": "Turns",
+              "turn (sum)": "Busy",
+              "turn (max)": "Longest turn",
+              "tool (count)": "Tool calls",
+              "tool (sum)": "Tool time",
+              "model (count)": "Model calls",
+              "model (sum)": "Model time",
+              "failure (count)": "Failures"
+            },
+            "indexByName": {
+              "Start time (min)": 0,
+              "service.name": 1,
+              "session.id": 2,
+              "turn (count)": 3,
+              "turn (sum)": 4,
+              "turn (max)": 5,
+              "model (sum)": 6,
+              "model (count)": 7,
+              "tool (sum)": 8,
+              "tool (count)": 9,
+              "failure (count)": 10
+            },
+            "excludeByName": {}
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Started"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Harness"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Session"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Busy"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Started"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Busy"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Longest turn"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tool time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Model time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failures"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failures"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Started",
+            "desc": true
+          }
+        ]
+      },
+      "description": "One row per session. Busy = sum of turn durations. Failures = tool errors + model errors.",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 8
+      },
+      "id": 14
+    },
+    {
+      "type": "row",
+      "title": "Where the effort goes",
+      "collapsed": false,
+      "id": 15,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Tools",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | select(span.gen_ai.tool.name)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "A"
+          },
+          "options": {
+            "fields": {
+              "gen_ai.tool.name": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "Duration": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "sum",
+                  "count",
+                  "p50",
+                  "p95",
+                  "p99",
+                  "max"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "gen_ai.tool.name": "Tool",
+              "Duration (sum)": "Total time",
+              "Duration (count)": "Calls",
+              "Duration (p50)": "p50",
+              "Duration (p95)": "p95",
+              "Duration (p99)": "p99",
+              "Duration (max)": "Max"
+            },
+            "indexByName": {
+              "gen_ai.tool.name": 0,
+              "Duration (sum)": 1,
+              "Duration (count)": 2,
+              "Duration (p50)": 3,
+              "Duration (p95)": 4,
+              "Duration (p99)": 5,
+              "Duration (max)": 6
+            },
+            "excludeByName": {}
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total time"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tool"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Calls"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p50"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p99"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Max"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p50"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p99"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Max"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Total time",
+            "desc": true
+          }
+        ]
+      },
+      "description": "Exact percentiles over every tool call in range (raw spans, no histogram buckets).",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 12,
+        "h": 9
+      },
+      "id": 16
+    },
+    {
+      "type": "table",
+      "title": "Models",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | select(span.gen_ai.request.model, span.ttft_ms, span.gen_ai.usage.input_tokens, span.gen_ai.usage.cache_read.input_tokens)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "ttft_ms",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "gen_ai.usage.input_tokens",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "gen_ai.usage.cache_read.input_tokens",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "A"
+          },
+          "options": {
+            "fields": {
+              "gen_ai.request.model": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "Duration": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "sum",
+                  "count",
+                  "p50",
+                  "p95",
+                  "p99"
+                ]
+              },
+              "ttft_ms": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "p50",
+                  "p95"
+                ]
+              },
+              "gen_ai.usage.input_tokens": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "sum"
+                ]
+              },
+              "gen_ai.usage.cache_read.input_tokens": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "sum"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "Cache hit",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "gen_ai.usage.cache_read.input_tokens (sum)"
+                }
+              },
+              "operator": "/",
+              "right": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "gen_ai.usage.input_tokens (sum)"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "gen_ai.request.model": "Model",
+              "Duration (sum)": "Total time",
+              "Duration (count)": "Calls",
+              "Duration (p50)": "p50",
+              "Duration (p95)": "p95",
+              "Duration (p99)": "p99",
+              "ttft_ms (p50)": "TTFT p50",
+              "ttft_ms (p95)": "TTFT p95"
+            },
+            "indexByName": {
+              "gen_ai.request.model": 0,
+              "Duration (sum)": 1,
+              "Duration (count)": 2,
+              "Duration (p50)": 3,
+              "Duration (p95)": 4,
+              "Duration (p99)": 5,
+              "ttft_ms (p50)": 6,
+              "ttft_ms (p95)": 7,
+              "Cache hit": 8
+            },
+            "excludeByName": {
+              "gen_ai.usage.input_tokens (sum)": true,
+              "gen_ai.usage.cache_read.input_tokens (sum)": true
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total time"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Model"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Calls"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 50
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p50"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 62
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 62
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p99"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 62
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "TTFT p50"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 75
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "TTFT p95"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 75
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p50"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p99"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "TTFT p50"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "TTFT p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cache hit"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Total time",
+            "desc": true
+          }
+        ]
+      },
+      "description": "Exact percentiles per model. TTFT = time to first token. Cache hit = cached input tokens / input tokens.",
+      "gridPos": {
+        "x": 12,
+        "y": 23,
+        "w": 12,
+        "h": 9
+      },
+      "id": 17
+    },
+    {
+      "type": "row",
+      "title": "What fails",
+      "collapsed": false,
+      "id": 18,
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Failures by tool",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | select(span.gen_ai.tool.name)"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "B",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) | select(span.gen_ai.tool.name)"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "C",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "({span.decision=\"reject\"} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"}) | select(span.gen_ai.tool.name)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "A"
+          },
+          "options": {
+            "fields": {
+              "gen_ai.tool.name": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "Duration": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "count"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "B"
+          },
+          "options": {
+            "fields": {
+              "gen_ai.tool.name": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "Span ID": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "count"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "C"
+          },
+          "options": {
+            "fields": {
+              "gen_ai.tool.name": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "Start time": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "count"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "gen_ai.tool.name",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "reduceRow",
+            "alias": "failed",
+            "reduce": {
+              "include": [
+                "Span ID (count)",
+                "Start time (count)"
+              ],
+              "reducer": "sum"
+            }
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "Failure rate",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "failed"
+                }
+              },
+              "operator": "/",
+              "right": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Duration (count)"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "gen_ai.tool.name": "Tool",
+              "Duration (count)": "Calls",
+              "Span ID (count)": "Errors",
+              "Start time (count)": "Denied"
+            },
+            "indexByName": {
+              "gen_ai.tool.name": 0,
+              "Failure rate": 1,
+              "Duration (count)": 2,
+              "Span ID (count)": 3,
+              "Start time (count)": 4
+            },
+            "excludeByName": {
+              "failed": true
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failure rate"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.05
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.2
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "noValue",
+                "value": "0%"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Errors"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Denied"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tool"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failure rate"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Calls"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Errors"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Denied"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Failure rate",
+            "desc": true
+          }
+        ]
+      },
+      "description": "Errors: the tool ran and failed. Denied: the harness refused to run it.",
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 10,
+        "h": 9
+      },
+      "id": 19
+    },
+    {
+      "type": "table",
+      "title": "Recent failures",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 500,
+          "spss": 10000,
+          "query": "(({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) || {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\" && status=error}) | select(span.gen_ai.tool.name, span.gen_ai.request.model, span.error.type, resource.service.name)"
+        }
+      ],
+      "transformations": [
         {
           "id": "sortBy",
           "options": {
             "sort": [
               {
-                "field": "Last *",
+                "field": "Start time",
                 "desc": true
-              },
-              {
-                "field": "Field"
               }
             ]
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "service.name": "Harness",
+              "gen_ai.tool.name": "Tool",
+              "gen_ai.request.model": "Model",
+              "error.type": "Error",
+              "Name": "Span"
+            },
+            "indexByName": {
+              "Start time": 0,
+              "service.name": 1,
+              "Span ID": 2,
+              "Name": 3,
+              "gen_ai.tool.name": 4,
+              "gen_ai.request.model": 5,
+              "error.type": 6,
+              "Duration": 7
+            },
+            "excludeByName": {
+              "Trace Service": true,
+              "Trace Name": true,
+              "gen_ai.operation.name": true,
+              "status": true
+            }
           }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ms",
-          "min": 0,
+          "custom": {
+            "align": "auto"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -822,31 +2529,102 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Start time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Start time"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Harness"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Span ID"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          }
+        ]
       },
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "reduceOptions": {
-          "values": true,
-          "calcs": [],
-          "fields": ""
-        },
-        "showUnfilled": true,
-        "valueMode": "color",
-        "namePlacement": "top"
+        "showHeader": true,
+        "cellHeight": "sm"
       },
+      "description": "Failed tool and model calls, newest first. Click the span ID to open its trace.",
       "gridPos": {
-        "x": 16,
-        "y": 13,
-        "w": 8,
-        "h": 7
+        "x": 10,
+        "y": 33,
+        "w": 14,
+        "h": 9
       },
-      "id": 12
+      "id": 20
+    },
+    {
+      "type": "row",
+      "title": "Time sinks",
+      "collapsed": false,
+      "id": 21,
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
     },
     {
       "type": "table",
-      "title": "Recent turns",
+      "title": "Slowest turns",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
@@ -859,13 +2637,58 @@
           },
           "refId": "A",
           "queryType": "traceql",
-          "limit": 50,
-          "tableType": "traces",
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"}"
+          "tableType": "spans",
+          "limit": 2000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | select(span.session.id, resource.service.name)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Duration",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "limit",
+          "options": {
+            "limitField": 20
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "service.name": "Harness",
+              "session.id": "Session"
+            },
+            "indexByName": {
+              "Duration": 0,
+              "Start time": 1,
+              "service.name": 2,
+              "Span ID": 3,
+              "session.id": 4
+            },
+            "excludeByName": {
+              "Trace Service": true,
+              "Trace Name": true,
+              "Name": true,
+              "gen_ai.operation.name": true
+            }
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "align": "auto"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -876,24 +2699,218 @@
             ]
           }
         },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true,
-        "sortBy": [
+        "overrides": [
           {
-            "displayName": "Start time",
-            "desc": true
+            "matcher": {
+              "id": "byName",
+              "options": "Start time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
           }
         ]
       },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "description": "Click the span ID to open the turn.",
       "gridPos": {
         "x": 0,
-        "y": 20,
-        "w": 24,
-        "h": 10
+        "y": 43,
+        "w": 12,
+        "h": 9
       },
-      "id": 13
+      "id": 22
+    },
+    {
+      "type": "table",
+      "title": "Slowest tool calls",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | select(span.gen_ai.tool.name, resource.service.name)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Duration",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "limit",
+          "options": {
+            "limitField": 20
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "service.name": "Harness",
+              "gen_ai.tool.name": "Tool"
+            },
+            "indexByName": {
+              "Duration": 0,
+              "gen_ai.tool.name": 1,
+              "Start time": 2,
+              "service.name": 3,
+              "Span ID": 4
+            },
+            "excludeByName": {
+              "Trace Service": true,
+              "Trace Name": true,
+              "Name": true,
+              "gen_ai.operation.name": true
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Start time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "description": "Click the span ID to open its trace.",
+      "gridPos": {
+        "x": 12,
+        "y": 43,
+        "w": 12,
+        "h": 9
+      },
+      "id": 23
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "harness",
+        "label": "Harness",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(traces_spanmetrics_calls_total, service)",
+          "refId": "h"
+        },
+        "definition": "label_values(traces_spanmetrics_calls_total, service)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2
+      }
+    ]
+  }
 }

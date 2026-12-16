@@ -19,6 +19,9 @@ query_frontend:
   query_end_cutoff: 5s
   search:
     query_backend_after: 1m
+    max_spans_per_span_set: 10000
+  metrics:
+    max_duration: 168h
 
 querier:
   frontend_worker:
