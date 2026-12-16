@@ -16,7 +16,11 @@ make ci
 
 ```sh
 cd integrations/pi && npm ci
-AGENT_OTEL_PI=1 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 pi -e ./integrations/pi
+pi -e ./integrations/pi        # or add the directory to "extensions" in ~/.pi/agent/settings.json
+/agent-otel on                 # persisted in ~/.pi/agent/agent-otel-pi.json; /agent-otel off, /agent-otel status
 ```
 
-Off unless `AGENT_OTEL_PI=1`. Standard `OTEL_*` exporter and resource variables apply.
+Off by default. `AGENT_OTEL_PI=1` or `0` overrides the saved state. Standard `OTEL_*`
+exporter and resource variables apply (default endpoint `http://localhost:4318`).
+It never breaks Pi: a missing install, an unreachable collector or an internal error
+are dropped silently, and shutdown waits at most 2s for the last export.
