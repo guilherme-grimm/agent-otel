@@ -29,6 +29,8 @@ processors:
       - context: span
         statements:
           - set(attributes["gen_ai.tool.name"], ConvertCase(attributes["gen_ai.tool.name"], "lower")) where attributes["gen_ai.tool.name"] != nil
+          - set(name, "await_permission") where name == "claude_code.tool.blocked_on_user"
+          - set(attributes["gen_ai.operation.name"], "await_permission") where name == "claude_code.tool.blocked_on_user"
 
 exporters:
   otlp_http/metrics:
