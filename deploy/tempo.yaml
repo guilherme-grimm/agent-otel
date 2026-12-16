@@ -43,7 +43,6 @@ metrics_generator:
         - gen_ai.operation.name
         - gen_ai.request.model
         - gen_ai.tool.name
-        - tool_name
   storage:
     path: /data/tempo/generator/wal
     remote_write:
