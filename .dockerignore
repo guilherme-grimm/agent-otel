@@ -1,8 +1,0 @@
-.git
-bin
-dist
-coverage.out
-*.test
-deploy
-docs
-.github

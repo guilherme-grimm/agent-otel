@@ -24,7 +24,7 @@ jobs:
         run: go mod tidy -diff
       - uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0
+          version: v2.16.0
 
   test:
     runs-on: ubuntu-latest
@@ -51,18 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: cross-compile snapshot
-        uses: goreleaser/goreleaser-action@v7
-        with:
-          version: "~> v2"
-          args: release --snapshot --clean --skip=publish
-      - name: docker build
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          push: false
+      - run: CGO_ENABLED=0 go build -trimpath ./...

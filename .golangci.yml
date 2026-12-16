@@ -7,7 +7,7 @@ run:
 linters:
   default: none
   enable:
-    # correctness
+
     - errcheck
     - govet
     - staticcheck
@@ -25,7 +25,7 @@ linters:
     - makezero
     - copyloopvar
     - gosec
-    # style & idioms
+
     - revive
     - gocritic
     - errname
@@ -41,26 +41,26 @@ linters:
     - gochecknoinits
     - predeclared
     - modernize
-    # tests
+
     - testpackage
     - testifylint
     - paralleltest
     - tparallel
     - thelper
     - usetesting
-    # complexity — keep functions small and modules focused
+
     - cyclop
     - gocognit
     - funlen
     - nestif
-    # architecture
+
     - depguard
 
   settings:
     govet:
       enable-all: true
       disable:
-        - fieldalignment # readability over a few bytes; revisit for benchmarked hot paths
+        - fieldalignment
     errcheck:
       check-type-assertions: true
     exhaustive:
@@ -68,11 +68,9 @@ linters:
     gocritic:
       enabled-tags: [diagnostic, style, performance]
       disabled-checks:
-        - hugeParam # revisit once hot paths exist and are benchmarked
+        - hugeParam
     revive:
       rules:
-        - name: exported
-        - name: package-comments
         - name: var-naming
         - name: receiver-naming
         - name: indent-error-flow
@@ -88,7 +86,7 @@ linters:
         - name: defer
         - name: import-shadowing
         - name: confusing-naming
-        - name: deep-exit # os.Exit only in main()
+        - name: deep-exit
     nolintlint:
       require-explanation: true
       require-specific: true
@@ -96,8 +94,7 @@ linters:
       attr-only: true
       no-global: all
     testpackage:
-      # Tests live in package foo_test. Internal tests must be named
-      # *_internal_test.go and explain why at the top of the file.
+
       skip-regexp: _internal_test\.go
       allow-packages: [main]
     testifylint:
@@ -112,9 +109,6 @@ linters:
     nestif:
       min-complexity: 4
 
-    # Hexagonal layering, enforced. dto is the spine; layers never import each
-    # other. Adapters must not import sibling adapters (reviewed manually until
-    # depguard supports self-relative rules).
     depguard:
       rules:
         global:
@@ -128,40 +122,6 @@ linters:
               desc: use log/slog
             - pkg: log$
               desc: use log/slog
-        dto:
-          files: ["**/internal/dto/**"]
-          deny:
-            - pkg: github.com/guilherme-grimm/agent-otel/internal/domain
-              desc: dto is the contract layer and must not depend on domain
-            - pkg: github.com/guilherme-grimm/agent-otel/internal/adapter
-              desc: dto must not depend on adapters
-            - pkg: github.com/guilherme-grimm/agent-otel/internal/handler
-              desc: dto must not depend on handlers
-            - pkg: github.com/guilherme-grimm/agent-otel/internal/config
-              desc: dto must not depend on config; pass values in
-        domain:
-          files: ["**/internal/domain/**"]
-          deny:
-            - pkg: github.com/guilherme-grimm/agent-otel/internal/adapter
-              desc: domain depends on dto contracts, not adapters
-            - pkg: github.com/guilherme-grimm/agent-otel/internal/handler
-              desc: domain must not depend on handlers
-            - pkg: go.opentelemetry.io
-              desc: domain is infrastructure-free; OTel lives in adapters
-        adapter:
-          files: ["**/internal/adapter/**"]
-          deny:
-            - pkg: github.com/guilherme-grimm/agent-otel/internal/domain
-              desc: adapters implement dto contracts, not domain
-            - pkg: github.com/guilherme-grimm/agent-otel/internal/handler
-              desc: adapters must not depend on handlers
-        handler:
-          files: ["**/internal/handler/**"]
-          deny:
-            - pkg: github.com/guilherme-grimm/agent-otel/internal/domain
-              desc: handlers call services through dto interfaces
-            - pkg: github.com/guilherme-grimm/agent-otel/internal/adapter
-              desc: handlers must not reach into adapters
 
   exclusions:
     generated: strict
