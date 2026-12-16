@@ -7,6 +7,13 @@ updates:
     groups:
       go-deps:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /integrations/pi
+    schedule:
+      interval: weekly
+    groups:
+      pi-deps:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
