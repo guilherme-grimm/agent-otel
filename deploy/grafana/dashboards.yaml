@@ -1,0 +1,7 @@
+apiVersion: 1
+
+providers:
+  - name: agent-otel
+    type: file
+    options:
+      path: /otel-lgtm/agent-otel-dashboards

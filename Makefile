@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help build test lint fmt vuln tidy-check ci clean
+.PHONY: help build test lint fmt vuln tidy-check ci up down clean
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -24,6 +24,12 @@ tidy-check: ## Fail if go.mod/go.sum are not tidy
 	go mod tidy -diff
 
 ci: tidy-check lint test vuln build ## Everything CI runs
+
+up: ## Start the local LGTM stack: Grafana :3000, OTLP :4317/:4318
+	docker compose -f deploy/compose.yaml up -d
+
+down: ## Stop the local LGTM stack
+	docker compose -f deploy/compose.yaml down
 
 clean: ## Remove build artifacts
 	rm -rf bin coverage.out

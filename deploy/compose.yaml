@@ -1,0 +1,15 @@
+services:
+  lgtm:
+    image: grafana/otel-lgtm:latest
+    ports:
+      - "3000:3000"
+      - "4317:4317"
+      - "4318:4318"
+    volumes:
+      - ./tempo.yaml:/otel-lgtm/tempo-config.yaml:ro
+      - ./grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/agent-otel.yaml:ro
+      - ./grafana/dashboards:/otel-lgtm/agent-otel-dashboards:ro
+      - lgtm-data:/data
+
+volumes:
+  lgtm-data:
