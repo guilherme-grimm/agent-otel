@@ -5,6 +5,7 @@ services:
       - "3000:3000"
       - "4317:4317"
       - "4318:4318"
+    env_file: ./grafana/grafana.env
     volumes:
       - ./tempo.yaml:/otel-lgtm/tempo-config.yaml:ro
       - ./otelcol.yaml:/otel-lgtm/otelcol-config.yaml:ro
