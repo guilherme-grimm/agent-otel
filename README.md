@@ -1,46 +1,62 @@
 # agent-otel
 
-OpenTelemetry for AI agents: a Go sidecar that turns agent harnesses into
-traces, metrics and logs.
+[![ci](https://github.com/guilherme-grimm/agent-otel/actions/workflows/ci.yml/badge.svg)](https://github.com/guilherme-grimm/agent-otel/actions/workflows/ci.yml)
 
-> Status: clean slate. The previous implementation is tagged `archive/v0`.
+Self-hosted observability for coding agents. agent-otel brings traces from [Claude Code](https://code.claude.com/docs/en/monitoring-usage),
+[opencode](https://github.com/anomalyco/opencode), [Pi](https://github.com/earendil-works/pi) and
+[T3 Code](https://github.com/pingdotgg/t3code) into one shape and shows them in one Grafana dashboard:
 
-```sh
-make ci
+- **Health**: turns, turn duration (p50, p95), and error rates for tool and model calls
+- **Sessions**: how busy each session was and what failed in it
+- **Tools and models**: exact percentiles, time to first token, cache hit rate
+- **Failures and slow turns**: the calls behind them, linked to their traces
+
+> **Status:** early. Names, configuration and dashboards may change without notice. The first implementation, a Go proxy,
+> is tagged `archive/v0`; `main.go` is an empty placeholder for now.
+
+## How it works
+
+```
+Claude Code ─┐
+opencode ────┼─ OTLP ─▶ OpenTelemetry Collector ─▶ Tempo, Prometheus, Loki ─▶ Grafana
+Pi ──────────┘          (normalizes and filters)
 ```
 
-## Pi
+Claude Code and opencode export OpenTelemetry themselves; Pi does it through the extension in this repository. The
+collector gives their spans the same names and attributes, and the dashboard queries only those.
 
-`integrations/pi` is a Pi extension that exports each run as an OTLP trace
-(`invoke_agent pi` → `chat {model}` / `execute_tool {tool}`, `gen_ai.*` attributes).
+## Quick start
 
-```sh
-cd integrations/pi && npm ci
-pi -e ./integrations/pi        # or add the directory to "extensions" in ~/.pi/agent/settings.json
-/agent-otel on                 # persisted in ~/.pi/agent/agent-otel-pi.json; /agent-otel off, /agent-otel status
-```
-
-Off by default. `AGENT_OTEL_PI=1` or `0` overrides the saved state. Standard `OTEL_*`
-exporter and resource variables apply (default endpoint `http://localhost:4318`).
-It never breaks Pi: a missing install, an unreachable collector or an internal error
-are dropped silently, and shutdown waits at most 2s for the last export.
-
-## opencode
-
-opencode v2 exports its own traces, so there is nothing to install. Point its background server at the collector:
+You need Docker with Compose, and at least one of the agents.
 
 ```sh
-opencode service set env OTEL_EXPORTER_OTLP_ENDPOINT http://localhost:4318
-opencode service restart
+git clone https://github.com/guilherme-grimm/agent-otel.git
+cd agent-otel
+make up
 ```
 
-`deploy/otelcol.yaml` renames its spans to the same shape as Pi's (`invoke_agent opencode` → `chat {model}` /
-`execute_tool {tool}`) and drops the rest: opencode's internals, which include shell commands, and logs below warning.
-Commands the agent runs inherit the variable, so an instrumented test suite will export here too.
+This starts [grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm) with this repository's collector
+configuration and dashboards. Then:
 
-## Claude Code
+1. [Connect an agent](#connect-your-agents).
+2. Give it a task that uses a tool or two.
+3. Open <http://localhost:3000> and pick the **Agent overview** dashboard.
 
-Claude Code exports the dashboards' span shape natively. In `~/.claude/settings.json`:
+`make down` stops the stack and keeps its data. To delete the data too, run
+`docker compose -f deploy/compose.yaml down -v`.
+
+> [!WARNING]
+> The stack is for local use. Grafana gives every visitor admin rights without a login, OTLP accepts data from anyone,
+> and ports 3000, 4317 and 4318 are published on all network interfaces. On a machine others can reach, prefix the ports
+> in `deploy/compose.yaml` with `127.0.0.1:`, for example `"127.0.0.1:3000:3000"`.
+
+## Connect your agents
+
+The examples assume the collector runs on the same machine. If it doesn't, replace `http://localhost:4318`.
+
+### Claude Code
+
+Add this to `~/.claude/settings.json`. New sessions pick it up.
 
 ```json
 {
@@ -54,26 +70,128 @@ Claude Code exports the dashboards' span shape natively. In `~/.claude/settings.
 }
 ```
 
-New sessions pick it up. Prompts are redacted by default, and the collector drops the account's email and ids.
+### opencode
 
-## T3 Code
-
-Claude threads use the settings above. OpenCode threads start their own server, so `opencode service set env` does not
-reach them: set `OTEL_EXPORTER_OTLP_ENDPOINT` under the OpenCode provider's environment variables in T3's settings.
-
-## Session titles
-
-`integrations/sessions/sessions.py` publishes each recent session's title and source (`t3`, `cli`, or a name you give a
-directory) so the dashboard shows those instead of bare ids. It needs only Python 3, reads the local state of T3 Code,
-opencode and Claude Code read-only, and pushes once per call, so run it on a timer of a few minutes at most:
+Needs opencode v2, which exports traces itself. Point its background server at the collector:
 
 ```sh
-OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 python3 integrations/sessions/sessions.py factory=$HOME/work
+opencode service set env OTEL_EXPORTER_OTLP_ENDPOINT http://localhost:4318
+opencode service restart
 ```
 
-Titles go to Prometheus as labels, so anyone who can open Grafana can read them.
+Commands the agent runs inherit the variable, so an instrumented test suite will export here too.
 
-## Querying long turns
+### Pi
 
-Tempo splits a long trace over several blocks, and a plain TraceQL search returns the matches of only one of them. Table
-queries therefore use `| by(span:id)`, which returns every span.
+Install the extension's dependencies and load it, from the root of this repository:
+
+```sh
+npm ci --prefix integrations/pi
+pi -e ./integrations/pi
+```
+
+To load it every time, add the directory's absolute path to `extensions` in `~/.pi/agent/settings.json`.
+
+Export is off until you turn it on inside Pi with `/agent-otel on`. The choice is saved; `/agent-otel off` and
+`/agent-otel status` do what they say. `AGENT_OTEL_PI=1` or `0` overrides the saved choice.
+
+The standard `OTEL_*` exporter and resource variables apply, with `http://localhost:4318` as the default endpoint. The
+extension is built not to get in Pi's way: export errors are dropped silently, and shutdown waits at most 2 seconds for
+the last export.
+
+### T3 Code
+
+Claude threads use the Claude Code settings above. OpenCode threads start their own server, so `opencode service set env`
+does not reach them: set `OTEL_EXPORTER_OTLP_ENDPOINT` in the OpenCode provider's environment variables in T3 Code's
+settings.
+
+### Another agent
+
+Any OTLP exporter can feed the dashboard if its spans have these attributes, which follow OpenTelemetry's
+[GenAI conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/) except for `session.id` and `ttft_ms`:
+
+| Span | `gen_ai.operation.name` | Other attributes |
+| --- | --- | --- |
+| One turn | `invoke_agent` | `session.id` |
+| Model call | `chat` | `session.id`, `gen_ai.request.model`, `ttft_ms`, `gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens` |
+| Tool call | `execute_tool` | `session.id`, `gen_ai.tool.name` |
+
+Model and tool calls are children of the turn. Failed spans have status `error` and, ideally, an `error.type`. The
+resource's `service.name` is the name shown in the dashboard's harness filter.
+
+## Optional extras
+
+### Session titles
+
+Without this, the dashboard shows bare session ids. `integrations/sessions/sessions.py` publishes the title and source
+(`t3` or `cli`) of each session from the last 14 days:
+
+```sh
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 python3 integrations/sessions/sessions.py
+```
+
+It pushes once per call, so run it from cron or a systemd timer, every few minutes at most. To give opencode sessions
+under a directory their own source name, add `name=/absolute/path` arguments.
+
+The script needs Python 3.9 or later and no packages. It reads the local state of T3 Code, opencode and Claude Code
+read-only. Those formats are internal to each tool, so an update may break one of them; the script then reports it and
+skips that tool.
+
+### Host metrics
+
+The **Host** dashboard shows whether the machine is near its CPU, memory or disk limits, and which programs use them.
+It stays empty with `make up`, because a collector in a container would mostly report on itself.
+
+To fill it, run the [contrib build](https://github.com/open-telemetry/opentelemetry-collector-contrib) of the collector
+directly on the machine, instead of the one in the container:
+
+```sh
+otelcol-contrib --feature-gates=service.profilesSupport \
+  --config=file:deploy/otelcol.yaml --config=file:deploy/hostmetrics.yaml
+```
+
+`deploy/otelcol.yaml` expects the backends on the same machine: Prometheus with its OTLP receiver on port 9090, Tempo's
+OTLP/HTTP on 4418 and Loki on 3100. `make up` does not publish those ports, so this suits a setup where you run the
+backends yourself.
+
+Processes are summed per executable name, without arguments.
+
+## Privacy
+
+Everything goes to the endpoint you configure. This repository's configuration sends agent data nowhere else.
+
+- **Prompts:** Claude Code redacts them by default. The Pi extension does not export prompts, replies or tool arguments.
+- **Identity:** the collector removes the account email and ids that Claude Code attaches.
+- **opencode:** its own traces include shell commands. The collector drops those spans, so an opencode that exports
+  straight to another backend would leak them.
+- **Error messages:** failed spans may carry the provider's or tool's error text.
+- **Session titles:** if you publish them, they become Prometheus labels that anyone who can open Grafana can read.
+
+## Troubleshooting
+
+- **The dashboard is empty.** Widen the time range, then check that you started a new agent session after changing its
+  settings. For Pi, run `/agent-otel status`.
+- **The collector does not start.** Ports 3000, 4317 or 4318 may be taken. The stack's logs are in
+  `docker compose -f deploy/compose.yaml logs`.
+- **Your own TraceQL query misses spans of a long turn.** Tempo splits a long trace over several blocks, and a plain
+  search returns the matches of only one. Add `| by(span:id)`, as the dashboard's tables do, to get every span.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `deploy/` | Compose file, collector and Tempo configuration, Grafana dashboards |
+| `integrations/pi/` | Pi extension (TypeScript) |
+| `integrations/sessions/` | Session title exporter (Python) |
+| `main.go` | Placeholder for the Go binary |
+
+## Contributing
+
+Issues and pull requests are welcome. For a larger change, open an issue first so we can agree on the approach.
+
+`make ci` runs every check. It needs the Go version in `go.mod`, [golangci-lint](https://golangci-lint.run) v2, Node.js
+22.19 or later, and Python 3. If you only touched one integration, `make pi` or `make sessions` is enough. `make help`
+lists all targets.
+
+When reporting a problem, include the agent and its version. Check traces and screenshots for private data before
+posting them.
