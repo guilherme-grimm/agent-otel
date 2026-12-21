@@ -72,3 +72,8 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 python3 integrations/sessions/
 ```
 
 Titles go to Prometheus as labels, so anyone who can open Grafana can read them.
+
+## Querying long turns
+
+Tempo splits a long trace over several blocks, and a plain TraceQL search returns the matches of only one of them. Table
+queries therefore use `| by(span:id)`, which returns every span.

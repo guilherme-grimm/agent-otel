@@ -99,7 +99,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | select(span.gen_ai.operation.name)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | by(span:id) | select(span.gen_ai.operation.name)"
         }
       ],
       "fieldConfig": {
@@ -178,7 +178,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | select(span.gen_ai.operation.name)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | by(span:id) | select(span.gen_ai.operation.name)"
         }
       ],
       "fieldConfig": {
@@ -978,7 +978,7 @@
           "tableType": "spans",
           "limit": 2000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | select(span.session.id, resource.service.name)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | by(span:id) | select(span.session.id, resource.service.name)"
         },
         {
           "datasource": {
@@ -990,7 +990,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | select(span.session.id)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | by(span:id) | select(span.session.id)"
         },
         {
           "datasource": {
@@ -1002,7 +1002,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | select(span.session.id)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | by(span:id) | select(span.session.id)"
         },
         {
           "datasource": {
@@ -1014,7 +1014,7 @@
           "tableType": "spans",
           "limit": 2000,
           "spss": 10000,
-          "query": "(({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) || {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\" && status=error}) | select(span.session.id)"
+          "query": "(({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) || {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\" && status=error}) | by(span:id) | select(span.session.id)"
         },
         {
           "datasource": {
@@ -1026,7 +1026,7 @@
           "tableType": "spans",
           "limit": 2000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=~\"invoke_agent|chat|execute_tool\"} | select(span.session.id, resource.service.name)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=~\"invoke_agent|chat|execute_tool\"} | by(span:id) | select(span.session.id, resource.service.name)"
         },
         {
           "datasource": {
@@ -1565,7 +1565,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | select(span.gen_ai.tool.name)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | by(span:id) | select(span.gen_ai.tool.name)"
         }
       ],
       "transformations": [
@@ -1850,7 +1850,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | select(span.gen_ai.request.model)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | by(span:id) | select(span.gen_ai.request.model)"
         },
         {
           "datasource": {
@@ -1862,7 +1862,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.request.model!=nil && span.ttft_ms!=nil} | select(span.gen_ai.request.model, span.ttft_ms, span.gen_ai.usage.input_tokens, span.gen_ai.usage.cache_read.input_tokens)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.request.model!=nil && span.ttft_ms!=nil} | by(span:id) | select(span.gen_ai.request.model, span.ttft_ms, span.gen_ai.usage.input_tokens, span.gen_ai.usage.cache_read.input_tokens)"
         }
       ],
       "transformations": [
@@ -2283,7 +2283,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | select(span.gen_ai.tool.name)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | by(span:id) | select(span.gen_ai.tool.name)"
         },
         {
           "datasource": {
@@ -2295,7 +2295,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) | select(span.gen_ai.tool.name)"
+          "query": "({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) | by(span:id) | select(span.gen_ai.tool.name)"
         },
         {
           "datasource": {
@@ -2307,7 +2307,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "({span.decision=\"reject\"} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"}) | select(span.gen_ai.tool.name)"
+          "query": "({span.decision=\"reject\"} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"}) | by(span:id) | select(span.gen_ai.tool.name)"
         }
       ],
       "transformations": [
@@ -2624,7 +2624,7 @@
           "tableType": "spans",
           "limit": 500,
           "spss": 10000,
-          "query": "(({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) || {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\" && status=error}) | select(span.gen_ai.tool.name, span.gen_ai.request.model, span.error.type, resource.service.name)"
+          "query": "(({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) || {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\" && status=error}) | by(span:id) | select(span.gen_ai.tool.name, span.gen_ai.request.model, span.error.type, resource.service.name)"
         }
       ],
       "transformations": [
@@ -2663,7 +2663,8 @@
               "Trace Service": true,
               "Trace Name": true,
               "gen_ai.operation.name": true,
-              "status": true
+              "status": true,
+              "by(span:id)": true
             }
           }
         }
@@ -2794,7 +2795,7 @@
           "tableType": "spans",
           "limit": 2000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | select(span.session.id, resource.service.name)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | by(span:id) | select(span.session.id, resource.service.name)"
         },
         {
           "datasource": {
@@ -2909,7 +2910,8 @@
               "Trace Service": true,
               "Trace Name": true,
               "Name": true,
-              "gen_ai.operation.name": true
+              "gen_ai.operation.name": true,
+              "by(span:id)": true
             }
           }
         }
@@ -3002,7 +3004,7 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | select(span.gen_ai.tool.name, resource.service.name)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"} | by(span:id) | select(span.gen_ai.tool.name, resource.service.name)"
         }
       ],
       "transformations": [
@@ -3041,7 +3043,8 @@
               "Trace Service": true,
               "Trace Name": true,
               "Name": true,
-              "gen_ai.operation.name": true
+              "gen_ai.operation.name": true,
+              "by(span:id)": true
             }
           }
         }
