@@ -3,3 +3,4 @@ dist/
 coverage.out
 *.test
 .env
+__pycache__/

@@ -60,3 +60,20 @@ New sessions pick it up. Prompts are redacted by default, and the collector drop
 
 Claude threads use the settings above. OpenCode threads start their own server, so `opencode service set env` does not
 reach them: set `OTEL_EXPORTER_OTLP_ENDPOINT` under the OpenCode provider's environment variables in T3's settings.
+
+## Session titles
+
+`integrations/sessions/sessions.py` publishes each recent session's title and source (`t3`, `cli`, or a name you give a
+directory) so the dashboard shows those instead of bare ids. It needs only Python 3, reads the local state of T3 Code,
+opencode and Claude Code read-only, and pushes once per call, so run it on a timer of a few minutes at most:
+
+```sh
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 python3 integrations/sessions/sessions.py factory=$HOME/work
+```
+
+Titles go to Prometheus as labels, so anyone who can open Grafana can read them.
+
+## Querying long turns
+
+Tempo splits a long trace over several blocks, and a plain TraceQL search returns the matches of only one of them. Table
+queries therefore use `| by(span:id)`, which returns every span.

@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help build test lint fmt vuln tidy-check pi ci up down clean
+.PHONY: help build test lint fmt vuln tidy-check pi sessions ci up down clean
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -26,7 +26,10 @@ tidy-check: ## Fail if go.mod/go.sum are not tidy
 pi: ## Typecheck and test the Pi extension
 	cd integrations/pi && npm ci && npm run typecheck && npm test
 
-ci: tidy-check lint test vuln build pi ## Everything CI runs
+sessions: ## Test the session title exporter
+	cd integrations/sessions && python3 -m unittest sessions_test
+
+ci: tidy-check lint test vuln build pi sessions ## Everything CI runs
 
 up: ## Start the local LGTM stack: Grafana :3000, OTLP :4317/:4318
 	docker compose -f deploy/compose.yaml up -d
