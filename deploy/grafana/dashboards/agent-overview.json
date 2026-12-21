@@ -964,8 +964,8 @@
       "type": "table",
       "title": "Sessions",
       "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -1015,6 +1015,29 @@
           "limit": 2000,
           "spss": 10000,
           "query": "(({resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\" && status=error} || ({status=error} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) || {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\" && status=error}) | select(span.session.id)"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "E",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 2000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=~\"invoke_agent|chat|execute_tool\"} | select(span.session.id, resource.service.name)"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "T",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "expr": "agent_session_info == on(session_id) group_left max by (session_id) (agent_session_info)"
         }
       ],
       "transformations": [
@@ -1074,22 +1097,12 @@
                 "operation": "groupby",
                 "aggregations": []
               },
-              "service.name": {
-                "operation": "groupby",
-                "aggregations": []
-              },
               "turn": {
                 "operation": "aggregate",
                 "aggregations": [
                   "count",
                   "sum",
                   "max"
-                ]
-              },
-              "Start time": {
-                "operation": "aggregate",
-                "aggregations": [
-                  "min"
                 ]
               }
             }
@@ -1161,10 +1174,89 @@
           }
         },
         {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "E"
+          },
+          "options": {
+            "fields": {
+              "session.id": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "service.name": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "Start time": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "min"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "filter": {
+            "id": "byRefId",
+            "options": "T"
+          },
+          "options": {
+            "regex": "^session_id$",
+            "renamePattern": "session.id"
+          }
+        },
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "T"
+          },
+          "options": {
+            "fields": {
+              "session.id": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "title": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "lastNotNull"
+                ]
+              },
+              "source": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "lastNotNull"
+                ]
+              }
+            }
+          }
+        },
+        {
           "id": "joinByField",
           "options": {
             "byField": "session.id",
             "mode": "outer"
+          }
+        },
+        {
+          "id": "filterByValue",
+          "options": {
+            "type": "include",
+            "match": "any",
+            "filters": [
+              {
+                "fieldName": "service.name",
+                "config": {
+                  "id": "isNotNull",
+                  "options": {}
+                }
+              }
+            ]
           }
         },
         {
@@ -1181,20 +1273,24 @@
               "tool (sum)": "Tool time",
               "model (count)": "Model calls",
               "model (sum)": "Model time",
-              "failure (count)": "Failures"
+              "failure (count)": "Failures",
+              "title (lastNotNull)": "Title",
+              "source (lastNotNull)": "Source"
             },
             "indexByName": {
               "Start time (min)": 0,
-              "service.name": 1,
-              "session.id": 2,
-              "turn (count)": 3,
-              "turn (sum)": 4,
-              "turn (max)": 5,
-              "model (sum)": 6,
-              "model (count)": 7,
-              "tool (sum)": 8,
-              "tool (count)": 9,
-              "failure (count)": 10
+              "title (lastNotNull)": 1,
+              "source (lastNotNull)": 2,
+              "service.name": 3,
+              "turn (count)": 4,
+              "turn (sum)": 5,
+              "turn (max)": 6,
+              "model (sum)": 7,
+              "model (count)": 8,
+              "tool (sum)": 9,
+              "tool (count)": 10,
+              "failure (count)": 11,
+              "session.id": 12
             },
             "excludeByName": {}
           }
@@ -1225,6 +1321,30 @@
               {
                 "id": "custom.width",
                 "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Title"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 320
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Source"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
               }
             ]
           },
@@ -2660,8 +2780,8 @@
       "type": "table",
       "title": "Slowest turns",
       "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -2675,9 +2795,81 @@
           "limit": 2000,
           "spss": 10000,
           "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"invoke_agent\"} | select(span.session.id, resource.service.name)"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "T",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "expr": "agent_session_info == on(session_id) group_left max by (session_id) (agent_session_info)"
         }
       ],
       "transformations": [
+        {
+          "id": "renameByRegex",
+          "filter": {
+            "id": "byRefId",
+            "options": "T"
+          },
+          "options": {
+            "regex": "^session_id$",
+            "renamePattern": "session.id"
+          }
+        },
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "T"
+          },
+          "options": {
+            "fields": {
+              "session.id": {
+                "operation": "groupby",
+                "aggregations": []
+              },
+              "title": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "lastNotNull"
+                ]
+              },
+              "source": {
+                "operation": "aggregate",
+                "aggregations": [
+                  "lastNotNull"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "session.id",
+            "mode": "outerTabular"
+          }
+        },
+        {
+          "id": "filterByValue",
+          "options": {
+            "type": "include",
+            "match": "any",
+            "filters": [
+              {
+                "fieldName": "Duration",
+                "config": {
+                  "id": "isNotNull",
+                  "options": {}
+                }
+              }
+            ]
+          }
+        },
         {
           "id": "sortBy",
           "options": {
@@ -2700,14 +2892,18 @@
           "options": {
             "renameByName": {
               "service.name": "Harness",
-              "session.id": "Session"
+              "session.id": "Session",
+              "title (lastNotNull)": "Title",
+              "source (lastNotNull)": "Source"
             },
             "indexByName": {
               "Duration": 0,
-              "Start time": 1,
-              "service.name": 2,
-              "Span ID": 3,
-              "session.id": 4
+              "title (lastNotNull)": 1,
+              "source (lastNotNull)": 2,
+              "Start time": 3,
+              "service.name": 4,
+              "Span ID": 5,
+              "session.id": 6
             },
             "excludeByName": {
               "Trace Service": true,
