@@ -195,3 +195,7 @@ lists all targets.
 
 When reporting a problem, include the agent and its version. Check traces and screenshots for private data before
 posting them.
+
+## License
+
+[Apache License 2.0](LICENSE)
