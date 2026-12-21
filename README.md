@@ -18,7 +18,7 @@ Self-hosted observability for coding agents. agent-otel brings traces from [Clau
 
 ```
 Claude Code ─┐
-opencode ────┼─ OTLP ─▶ OpenTelemetry Collector ─▶ Tempo, Prometheus, Loki ─▶ Grafana
+opencode ────┼─ OTLP ─▶ OpenTelemetry Collector ─▶ Tempo, Prometheus, VictoriaLogs ─▶ Grafana
 Pi ──────────┘          (normalizes and filters)
 ```
 
@@ -36,7 +36,8 @@ make up
 ```
 
 This starts [grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm) with this repository's collector
-configuration and dashboards. Then:
+configuration and dashboards, and [VictoriaLogs](https://docs.victoriametrics.com/victorialogs/), which keeps logs for
+14 days. Then:
 
 1. [Connect an agent](#connect-your-agents).
 2. Give it a task that uses a tool or two.
@@ -151,8 +152,8 @@ otelcol-contrib --feature-gates=service.profilesSupport \
 ```
 
 `deploy/otelcol.yaml` expects the backends on the same machine: Prometheus with its OTLP receiver on port 9090, Tempo's
-OTLP/HTTP on 4418 and Loki on 3100. `make up` does not publish those ports, so this suits a setup where you run the
-backends yourself.
+OTLP/HTTP on 4418, and VictoriaLogs on 9428 unless `VICTORIA_LOGS_URL` says otherwise. `make up` does not publish those
+ports, so this suits a setup where you run the backends yourself.
 
 Processes are summed per executable name, without arguments.
 

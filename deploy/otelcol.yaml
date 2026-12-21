@@ -70,7 +70,9 @@ exporters:
     tls:
       insecure: true
   otlp_http/logs:
-    endpoint: http://127.0.0.1:3100/otlp
+    endpoint: ${env:VICTORIA_LOGS_URL:-http://127.0.0.1:9428}/insert/opentelemetry
+    headers:
+      VL-Stream-Fields: service.name # default: every resource attribute, a stream per version and process
     tls:
       insecure: true
   otlp_grpc/profiles:
