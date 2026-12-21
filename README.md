@@ -156,6 +156,11 @@ backends yourself.
 
 Processes are summed per executable name, without arguments.
 
+### More Grafana data sources
+
+To save memory, `deploy/grafana/grafana.env` turns off the bundled data sources this stack does not use, such as MySQL
+and CloudWatch. To use one, remove it from the list and run `make up` again.
+
 ## Privacy
 
 Everything goes to the endpoint you configure. This repository's configuration sends agent data nowhere else.
