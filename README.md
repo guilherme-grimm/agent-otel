@@ -37,3 +37,26 @@ opencode service restart
 `deploy/otelcol.yaml` renames its spans to the same shape as Pi's (`invoke_agent opencode` → `chat {model}` /
 `execute_tool {tool}`) and drops the rest: opencode's internals, which include shell commands, and logs below warning.
 Commands the agent runs inherit the variable, so an instrumented test suite will export here too.
+
+## Claude Code
+
+Claude Code exports the dashboards' span shape natively. In `~/.claude/settings.json`:
+
+```json
+{
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
+    "OTEL_TRACES_EXPORTER": "otlp",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318"
+  }
+}
+```
+
+New sessions pick it up. Prompts are redacted by default, and the collector drops the account's email and ids.
+
+## T3 Code
+
+Claude threads use the settings above. OpenCode threads start their own server, so `opencode service set env` does not
+reach them: set `OTEL_EXPORTER_OTLP_ENDPOINT` under the OpenCode provider's environment variables in T3's settings.

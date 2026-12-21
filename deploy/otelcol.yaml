@@ -45,6 +45,11 @@ processors:
       - context: span
         statements:
           - set(attributes["gen_ai.tool.name"], ConvertCase(attributes["gen_ai.tool.name"], "lower")) where attributes["gen_ai.tool.name"] != nil
+  # Claude Code puts the account's email and ids on everything it exports.
+  attributes/identity:
+    actions:
+      - pattern: ^(user\.(id|email|account_id|account_uuid)|organization\.id)$
+        action: delete
   # opencode traces its whole server (hundreds of spans a turn, shell commands included) and logs at info.
   filter/opencode:
     error_mode: ignore
@@ -84,15 +89,15 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [transform/normalize, filter/opencode, batch]
+      processors: [attributes/identity, transform/normalize, filter/opencode, batch]
       exporters: [otlp_http/traces]
     metrics:
       receivers: [otlp, prometheus/collector]
-      processors: [batch]
+      processors: [attributes/identity, batch]
       exporters: [otlp_http/metrics]
     logs:
       receivers: [otlp]
-      processors: [filter/opencode, batch]
+      processors: [attributes/identity, filter/opencode, batch]
       exporters: [otlp_http/logs]
     profiles:
       receivers: [otlp]
