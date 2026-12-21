@@ -6,12 +6,23 @@ services:
       - "4317:4317"
       - "4318:4318"
     env_file: ./grafana/grafana.env
+    environment:
+      VICTORIA_LOGS_URL: http://victoria-logs:9428
     volumes:
       - ./tempo.yaml:/otel-lgtm/tempo-config.yaml:ro
       - ./otelcol.yaml:/otel-lgtm/otelcol-config.yaml:ro
+      - ./grafana/datasources.yaml:/otel-lgtm/grafana/conf/provisioning/datasources/grafana-datasources.yaml:ro
       - ./grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/agent-otel.yaml:ro
       - ./grafana/dashboards:/otel-lgtm/agent-otel-dashboards:ro
       - lgtm-data:/data
 
+  # Holds the logs instead of Loki, which otel-lgtm still starts but nothing writes to.
+  victoria-logs:
+    image: victoriametrics/victoria-logs:v1.56.0
+    command: [-storageDataPath=/data, -retentionPeriod=14d]
+    volumes:
+      - victoria-logs-data:/data
+
 volumes:
   lgtm-data:
+  victoria-logs-data:
