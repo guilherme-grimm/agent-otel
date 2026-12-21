@@ -26,9 +26,34 @@ processors:
   transform/normalize:
     error_mode: ignore
     trace_statements:
+      # opencode's own spans, renamed to the shape the dashboards query. LLM.stream is model time only; the step
+      # around it also waits for its tools, so it carries ttft and tokens but is not itself a "chat".
+      - context: span
+        conditions:
+          - resource.attributes["service.name"] == "opencode"
+        statements:
+          - set(attributes["ttft_ms"], attributes["opencode.llm.first_output_ms"]) where attributes["opencode.llm.first_output_ms"] != nil
+          - set(attributes["gen_ai.operation.name"], "invoke_agent") where name == "SessionRunner.drain"
+          - set(attributes["gen_ai.agent.name"], "opencode") where name == "SessionRunner.drain"
+          - set(name, "invoke_agent opencode") where name == "SessionRunner.drain"
+          - set(attributes["gen_ai.operation.name"], "chat") where name == "LLM.stream"
+          - set(attributes["error.type"], "error") where name == "LLM.stream" and status.code == STATUS_CODE_ERROR
+          - set(name, Concat(["chat", attributes["gen_ai.request.model"]], " ")) where name == "LLM.stream"
+          - set(attributes["gen_ai.operation.name"], "execute_tool") where name == "Tool.execute"
+          - set(attributes["error.type"], "tool_error") where name == "Tool.execute" and status.code == STATUS_CODE_ERROR
+          - set(name, Concat(["execute_tool", attributes["gen_ai.tool.name"]], " ")) where name == "Tool.execute"
       - context: span
         statements:
           - set(attributes["gen_ai.tool.name"], ConvertCase(attributes["gen_ai.tool.name"], "lower")) where attributes["gen_ai.tool.name"] != nil
+  # opencode traces its whole server (hundreds of spans a turn, shell commands included) and logs at info.
+  filter/opencode:
+    error_mode: ignore
+    traces:
+      span:
+        - resource.attributes["service.name"] == "opencode" and attributes["gen_ai.operation.name"] == nil and name != "SessionRunner.runStep" and name != "SessionStep.attempt"
+    logs:
+      log_record:
+        - resource.attributes["service.name"] == "opencode" and severity_number < SEVERITY_NUMBER_WARN
 
 exporters:
   otlp_http/metrics:
@@ -59,7 +84,7 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [transform/normalize, batch]
+      processors: [transform/normalize, filter/opencode, batch]
       exporters: [otlp_http/traces]
     metrics:
       receivers: [otlp, prometheus/collector]
@@ -67,7 +92,7 @@ service:
       exporters: [otlp_http/metrics]
     logs:
       receivers: [otlp]
-      processors: [batch]
+      processors: [filter/opencode, batch]
       exporters: [otlp_http/logs]
     profiles:
       receivers: [otlp]

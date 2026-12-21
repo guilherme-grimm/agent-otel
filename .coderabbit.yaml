@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Off to save rate limit. `@coderabbitai review` on a PR still asks for one.
+reviews:
+  auto_review:
+    enabled: false
+  review_status: false
+  commit_status: false

@@ -24,3 +24,16 @@ Off by default. `AGENT_OTEL_PI=1` or `0` overrides the saved state. Standard `OT
 exporter and resource variables apply (default endpoint `http://localhost:4318`).
 It never breaks Pi: a missing install, an unreachable collector or an internal error
 are dropped silently, and shutdown waits at most 2s for the last export.
+
+## opencode
+
+opencode v2 exports its own traces, so there is nothing to install. Point its background server at the collector:
+
+```sh
+opencode service set env OTEL_EXPORTER_OTLP_ENDPOINT http://localhost:4318
+opencode service restart
+```
+
+`deploy/otelcol.yaml` renames its spans to the same shape as Pi's (`invoke_agent opencode` → `chat {model}` /
+`execute_tool {tool}`) and drops the rest: opencode's internals, which include shell commands, and logs below warning.
+Commands the agent runs inherit the variable, so an instrumented test suite will export here too.

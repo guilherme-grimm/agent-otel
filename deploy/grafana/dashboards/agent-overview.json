@@ -1730,7 +1730,19 @@
           "tableType": "spans",
           "limit": 5000,
           "spss": 10000,
-          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | select(span.gen_ai.request.model, span.ttft_ms, span.gen_ai.usage.input_tokens, span.gen_ai.usage.cache_read.input_tokens)"
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"chat\"} | select(span.gen_ai.request.model)"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "B",
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 5000,
+          "spss": 10000,
+          "query": "{resource.service.name=~\"${harness:regex}\" && span.gen_ai.request.model!=nil && span.ttft_ms!=nil} | select(span.gen_ai.request.model, span.ttft_ms, span.gen_ai.usage.input_tokens, span.gen_ai.usage.cache_read.input_tokens)"
         }
       ],
       "transformations": [
@@ -1774,6 +1786,21 @@
                   "p95",
                   "p99"
                 ]
+              }
+            }
+          }
+        },
+        {
+          "id": "groupBy",
+          "filter": {
+            "id": "byRefId",
+            "options": "B"
+          },
+          "options": {
+            "fields": {
+              "gen_ai.request.model": {
+                "operation": "groupby",
+                "aggregations": []
               },
               "ttft_ms": {
                 "operation": "aggregate",
@@ -1795,6 +1822,13 @@
                 ]
               }
             }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "gen_ai.request.model",
+            "mode": "outer"
           }
         },
         {
