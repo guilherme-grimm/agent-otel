@@ -784,14 +784,14 @@
           "refId": "A",
           "queryType": "traceql",
           "metricsQueryType": "range",
-          "query": "({resource.service.name=~\"${harness:regex}\" && status=error} || ({span.decision=\"reject\"} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) | count_over_time() by (resource.service.name, span.gen_ai.operation.name, status)"
+          "query": "({resource.service.name=~\"${harness:regex}\" && status=error && (span.gen_ai.operation.name!=nil || span.gen_ai.operation.name=nil)} || ({span.decision=\"reject\"} < {resource.service.name=~\"${harness:regex}\" && span.gen_ai.operation.name=\"execute_tool\"})) | count_over_time() by (resource.service.name, span.gen_ai.operation.name, status)"
         }
       ],
       "transformations": [
         {
           "id": "renameByRegex",
           "options": {
-            "regex": "\\{resource.service.name=\"([^\"]+)\", status=\"error\"\\}",
+            "regex": "\\{resource.service.name=\"([^\"]+)\", (?:span.gen_ai.operation.name=\"nil\", )?status=\"error\"\\}",
             "renamePattern": "$1 tool errors"
           }
         },
