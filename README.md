@@ -27,7 +27,8 @@ collector gives their spans the same names and attributes, and the dashboard que
 
 ## Quick start
 
-You need Docker with Compose, and at least one of the agents.
+You need Docker with Compose, and at least one of the agents. To have an agent do the setup, use the
+[install prompt](#install-with-your-agent).
 
 ```sh
 git clone https://github.com/guilherme-grimm/agent-otel.git
@@ -50,6 +51,30 @@ configuration and dashboards, and [VictoriaLogs](https://docs.victoriametrics.co
 > The stack is for local use. Grafana gives every visitor admin rights without a login, OTLP accepts data from anyone,
 > and ports 3000, 4317 and 4318 are published on all network interfaces. On a machine others can reach, prefix the ports
 > in `deploy/compose.yaml` with `127.0.0.1:`, for example `"127.0.0.1:3000:3000"`.
+
+## Install with your agent
+
+Paste this into Claude Code, opencode, Pi or any other coding agent that can run commands:
+
+```text
+Install agent-otel on this machine: https://github.com/guilherme-grimm/agent-otel
+
+1. Read the repository's README.md first. It is the source of truth for every command and setting below.
+2. Check that Docker with Compose works and that ports 3000, 4317 and 4318 are free. If not, stop and tell me.
+3. Clone the repository to ~/agent-otel, or use the existing clone. It has to stay there: the stack reads its files.
+4. In deploy/compose.yaml, prefix the three published ports with 127.0.0.1: unless I ask for network access.
+   Grafana has no login.
+5. Run `make up`. Wait until http://localhost:3000/api/health answers, and until a POST of {} with content type
+   application/json to http://localhost:4318/v1/traces returns 200.
+6. Find which of Claude Code, opencode, Pi and T3 Code are installed. Ask me which ones to connect, then follow the
+   README section for each. Merge into existing settings files: keep everything already there, and show me the change
+   before you write it. If telemetry already goes to another endpoint, ask before you replace it.
+7. Do not restart an agent or server that is in use, including the one you run in. Give me the command instead.
+8. Leave the optional extras out, but tell me what they do.
+
+Finish with what you changed, what I still have to do myself (such as restarting sessions or running
+`/agent-otel on` in Pi), and the dashboard's address: http://localhost:3000, "Agent overview".
+```
 
 ## Connect your agents
 
